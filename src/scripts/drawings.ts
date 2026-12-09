@@ -45,8 +45,31 @@ export interface Geo {
 
 const FIB = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
 const FIBEXT = [0, 0.618, 1, 1.618, 2.618];
+const UNDO_LIMIT = 40;
+const MAX_TEXT_LENGTH = 120;
+const TOOLS: ReadonlySet<Tool> = new Set<Tool>([
+  "trend", "ray", "hline", "vline", "rect", "ellipse", "fib", "fibext", "arrow", "text", "measure", "brush",
+]);
 
 let seq = 1;
+
+function pontoValido(p: Pt): boolean {
+  return !!p && Number.isFinite(p.t) && Number.isFinite(p.p);
+}
+
+function desenhoValido(s: Shape): boolean {
+  return (
+    !!s &&
+    typeof s.id === "number" &&
+    Number.isFinite(s.id) &&
+    typeof s.tool === "string" &&
+    TOOLS.has(s.tool) &&
+    typeof s.color === "string" &&
+    Array.isArray(s.pts) &&
+    s.pts.length > 0 &&
+    s.pts.every((p) => pontoValido(p))
+  );
+}
 
 export class Drawings {
   shapes: Shape[] = [];
@@ -78,7 +101,7 @@ export class Drawings {
     if (this.tool === "text") {
       const texto = typeof window !== "undefined" ? window.prompt("Texto do desenho:", "") : null;
       if (!texto) return;
-      return this.commit({ tool: "text", pts: [pt], text: texto.slice(0, 120) });
+      return this.commit({ tool: "text", pts: [pt], text: texto.slice(0, MAX_TEXT_LENGTH) });
     }
 
     if (this.tool === "brush") {
@@ -117,7 +140,7 @@ export class Drawings {
   /* ---------------- estado ---------------- */
   private commit(s: Omit<Shape, "id" | "color">) {
     this.undoStack.push(this.shapes.map((x) => ({ ...x, pts: [...x.pts] })));
-    if (this.undoStack.length > 40) this.undoStack.shift();
+    if (this.undoStack.length > UNDO_LIMIT) this.undoStack.shift();
     this.shapes.push({ id: seq++, color: this.color, ...s });
     this.onChange?.();
   }
@@ -150,12 +173,13 @@ export class Drawings {
     if (this.selected === null) return;
     const s = this.shapes.find((x) => x.id === this.selected);
     if (!s) return;
-    const dt = g.timeAtX(0) - g.timeAtX(Math.abs(dx) + 1);
-    const dp = g.priceOfY(0) - g.priceOfY(Math.abs(dy) + 1);
+    const dt = g.timeAtX(Math.abs(dx)) - g.timeAtX(0);
+    const dp = g.priceOfY(0) - g.priceOfY(Math.abs(dy));
     for (const p of s.pts) {
       p.p += Math.sign(dy) * -dp;
-      p.t += Math.sign(dx) * -dt;
+      p.t += Math.sign(dx) * dt;
     }
+    this.onChange?.();
   }
 
   serialize(): string {
@@ -167,8 +191,13 @@ export class Drawings {
     try {
       const d = JSON.parse(raw) as { shapes: Shape[]; seq?: number };
       if (Array.isArray(d.shapes)) {
-        this.shapes = d.shapes.filter((s) => s && Array.isArray(s.pts));
-        seq = Math.max(seq, d.seq ?? 0, ...this.shapes.map((s) => s.id + 1), 1);
+        this.shapes = d.shapes.filter((s) => desenhoValido(s));
+        const seqSalvo = typeof d.seq === "number" && Number.isFinite(d.seq) ? d.seq : 0;
+        seq = Math.max(seq, seqSalvo, ...this.shapes.map((s) => s.id + 1), 1);
+        this.selected = null;
+        this.pending = [];
+        this.undoStack = [];
+        this.onChange?.();
       }
     } catch {
       /* dado inválido: começa vazio */
@@ -180,6 +209,7 @@ export class Drawings {
     for (let i = this.shapes.length - 1; i >= 0; i--) {
       const s = this.shapes[i];
       const p0 = s.pts[0];
+      if (!p0) continue;
       if (s.tool === "hline") {
         if (Math.abs(g.yOfPrice(p0.p) - y) < 6) return s.id;
         continue;
@@ -229,6 +259,10 @@ export class Drawings {
     ctx.fillStyle = cor;
     ctx.lineWidth = sel ? 2.4 : 1.5;
     const p0 = s.pts[0];
+    if (!p0) {
+      ctx.restore();
+      return;
+    }
     const y0 = g.yOfPrice(p0.p);
 
     if (s.tool === "hline") {
@@ -285,10 +319,22 @@ export class Drawings {
       case "ray": {
         const dx = x2 - x1;
         const dy = y2 - y1;
-        const k = dx === 0 ? 0 : (g.plotW - x1) / dx;
+        let ex = x1;
+        let ey = y1;
+        if (dx === 0) {
+          // raio vertical: segue até a borda superior/inferior
+          ey = dy >= 0 ? g.plotH : 0;
+        } else {
+          // segue na direção do segundo ponto até a primeira borda do plot
+          const kx = dx > 0 ? (g.plotW - x1) / dx : -x1 / dx;
+          const ky = dy > 0 ? (g.plotH - y1) / dy : -y1 / dy;
+          const k = Math.min(kx, ky);
+          ex = x1 + dx * k;
+          ey = y1 + dy * k;
+        }
         ctx.beginPath();
         ctx.moveTo(x1, y1);
-        ctx.lineTo(x1 + dx * k, y1 + dy * k);
+        ctx.lineTo(ex, ey);
         ctx.stroke();
         break;
       }
@@ -341,13 +387,19 @@ export class Drawings {
       }
 
       case "measure": {
-        const dp = s.pts[1].p - s.pts[0].p;
-        const pct = (dp / (s.pts[0].p || 1)) * 100;
+        const base = s.pts[0].p;
+        const dp = s.pts[1].p - base;
+        // preço base zero não admite percentual: não inventa denominador
+        const pct = base === 0 ? null : (dp / base) * 100;
         ctx.fillStyle = dp >= 0 ? "rgba(16,185,129,0.12)" : "rgba(239,68,68,0.12)";
         ctx.fillRect(Math.min(x1, x2), Math.min(y1, y2), Math.abs(x2 - x1), Math.abs(y2 - y1));
         ctx.strokeStyle = dp >= 0 ? "#10b981" : "#ef4444";
         ctx.strokeRect(Math.min(x1, x2), Math.min(y1, y2), Math.abs(x2 - x1), Math.abs(y2 - y1));
-        label(ctx, `${dp >= 0 ? "+" : ""}${dp.toFixed(2)} (${pct.toFixed(2)}%)`, Math.min(x1, x2) + 6, Math.min(y1, y2) - 6, ctx.strokeStyle as string);
+        const texto =
+          pct === null
+            ? `${dp >= 0 ? "+" : ""}${dp.toFixed(2)}`
+            : `${dp >= 0 ? "+" : ""}${dp.toFixed(2)} (${pct.toFixed(2)}%)`;
+        label(ctx, texto, Math.min(x1, x2) + 6, Math.min(y1, y2) - 6, ctx.strokeStyle as string);
         break;
       }
 

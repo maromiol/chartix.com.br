@@ -1,6 +1,7 @@
 import { fetchCandles, fetchTicker, fmtPrice, type Candle } from "./market";
 import { ChartEngine } from "./engine";
 import type { Tool } from "./draw";
+import { rsi } from "./indicadores";
 
 const canvas = document.getElementById("canvas") as HTMLCanvasElement | null;
 const status = document.getElementById("m-status");
@@ -83,6 +84,8 @@ function bind() {
   document.querySelectorAll<HTMLButtonElement>("[data-sym]").forEach((b) => {
     b.addEventListener("click", () => {
       symbol = b.dataset.sym || "BTCUSDT";
+      const painelMtf = document.getElementById("m-mtf-panel");
+      if (painelMtf && !painelMtf.hidden) void carregarRsiMtf();
       document.querySelectorAll<HTMLButtonElement>("[data-sym]").forEach((x) =>
         x.setAttribute("aria-pressed", String(x === b)),
       );
@@ -623,6 +626,50 @@ function ligarLayouts() {
   document.getElementById("lay-apagar")?.addEventListener("click", () => void apagarLayout());
 }
 
+/* ---------------- RSI multi-timeframe ---------------- */
+const TFS_MTF = ["5m", "15m", "1h", "4h", "1d", "1w"];
+let mtfTimer = 0;
+
+async function carregarRsiMtf() {
+  const corpo = document.getElementById("mtf-corpo");
+  if (!corpo) return;
+  if (!/USDT$/.test(symbol)) {
+    corpo.innerHTML = '<tr><td colspan="5">fonte indisponível para este ativo (só cripto na Binance)</td></tr>';
+    return;
+  }
+  const linhas: string[] = [];
+  for (const t of TFS_MTF) {
+    try {
+      const r = await fetch(`https://api.binance.com/api/v3/klines?symbol=${symbol}&interval=${t}&limit=300`);
+      if (!r.ok) throw new Error(String(r.status));
+      const k = (await r.json()) as unknown[][];
+      const fechos = k.map((c) => Number(c[4]));
+      const v = rsi(fechos, 14).at(-1);
+      if (v === null || v === undefined || !Number.isFinite(v)) throw new Error("sem valor");
+      const classe = v >= 70 ? "sc" : v <= 30 ? "sv" : "";
+      const estado = v >= 70 ? "sobrecompra" : v <= 30 ? "sobrevenda" : "neutro";
+      linhas.push(
+        `<tr><td>${t}</td><td class="${classe}"><b>${v.toFixed(1)}</b></td><td>30</td><td>70</td><td class="${classe}">${estado}</td></tr>`,
+      );
+    } catch {
+      linhas.push(`<tr><td>${t}</td><td colspan="4">indisponível</td></tr>`);
+    }
+  }
+  corpo.innerHTML = linhas.join("");
+}
+
+function ligarMtf() {
+  document.getElementById("m-mtf")?.addEventListener("click", () => {
+    const p = document.getElementById("m-mtf-panel");
+    if (p) p.hidden = !p.hidden;
+    if (p && !p.hidden) void carregarRsiMtf();
+  });
+  mtfTimer = window.setInterval(() => {
+    const p = document.getElementById("m-mtf-panel");
+    if (p && !p.hidden) void carregarRsiMtf();
+  }, 30000);
+}
+
 if (canvas) {
   engine = new ChartEngine(canvas, { volume: true });
   engine.drawings.onChange = () => {
@@ -633,6 +680,7 @@ if (canvas) {
   ligarConfig();
   ligarAlertas();
   ligarLayouts();
+  ligarMtf();
   aplicarConfig();
   load();
 }

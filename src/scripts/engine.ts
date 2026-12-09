@@ -93,7 +93,8 @@ export class ChartEngine {
   setData(data: Candle[]) {
     this.data = data;
     this.bars = Math.min(data.length, Math.max(40, Math.round(data.length * 0.55)));
-    this.offset = Math.max(0, data.length - this.bars);
+    this.offset = Math.max(0, Math.min(data.length - this.bars, this.maxOffset()));
+    this.recalcularIndicadores();
     this.draw();
   }
 
@@ -138,7 +139,7 @@ export class ChartEngine {
   setReplay(n: number | null) {
     this.limite = n === null ? null : Math.max(2, Math.min(this.data.length, n));
     if (this.limite !== null) {
-      this.offset = Math.max(0, Math.min(this.offset, this.limite - this.bars));
+      this.offset = Math.max(0, Math.min(this.offset, this.maxOffset()));
     }
     this.draw();
   }
@@ -189,7 +190,7 @@ export class ChartEngine {
 
   reset() {
     this.bars = Math.min(this.data.length, Math.max(40, Math.round(this.data.length * 0.55)));
-    this.offset = Math.max(0, this.data.length - this.bars);
+    this.offset = Math.max(0, Math.min(this.data.length - this.bars, this.maxOffset()));
     this.draw();
   }
 
@@ -211,6 +212,23 @@ export class ChartEngine {
   private get volH() { return this.opt.volume ? Math.round(this.plotH * 0.16) : 0; }
   private get rsiH() { return this.rsiOn ? Math.round(this.plotH * 0.2) : 0; }
   private get priceH() { return this.plotH - this.volH - this.rsiH; }
+  /** borda superior da área de preço (margem) */
+  private get topoPreco() { return (this.opt.marginTop / 100) * this.priceH; }
+  /** borda inferior da área de preço (margem) */
+  private get basePreco() { return this.priceH - (this.opt.marginBottom / 100) * this.priceH; }
+
+  /** maior deslocamento permitido (respeita o limite do replay) */
+  private maxOffset(): number {
+    const fim = this.limite ?? this.data.length;
+    return Math.max(0, fim - this.bars);
+  }
+
+  /** mantém médias e RSI em sincronia com os dados atuais */
+  private recalcularIndicadores() {
+    const closes = this.data.map((c) => c.close);
+    for (const serie of this.emas) serie.values = ema(closes, serie.period);
+    this.rsiVals = this.rsiOn ? rsi(closes, this.rsiPeriodo) : [];
+  }
 
   private visible(): Candle[] {
     const fim = this.limite ?? this.data.length;
@@ -235,18 +253,42 @@ export class ChartEngine {
     return (i + 0.5) * cw;
   }
 
-  private yOf(price: number, r: { min: number; max: number }): number {
-    let t: number;
+  /** posição relativa do preço na escala (0 = mínimo, 1 = máximo) */
+  private tOf(price: number, r: { min: number; max: number }): number {
     if (this.opt.log && r.min > 0 && price > 0) {
       const lo = Math.log(r.min);
       const hi = Math.log(r.max);
-      t = (Math.log(price) - lo) / (hi - lo || 1);
-    } else {
-      t = (price - r.min) / (r.max - r.min || 1);
+      return (Math.log(price) - lo) / (hi - lo || 1);
     }
-    const topo = (this.opt.marginTop / 100) * this.priceH;
-    const base = this.priceH - (this.opt.marginBottom / 100) * this.priceH;
+    return (price - r.min) / (r.max - r.min || 1);
+  }
+
+  private yOf(price: number, r: { min: number; max: number }): number {
+    const t = this.tOf(price, r);
+    const topo = this.topoPreco;
+    const base = this.basePreco;
     return base - t * (base - topo);
+  }
+
+  /** preço correspondente a uma coordenada y (inverso de yOf) */
+  private priceOfY(y: number, r: { min: number; max: number }): number {
+    const topo = this.topoPreco;
+    const base = this.basePreco;
+    const span = base - topo;
+    const t = span ? (base - y) / span : 0;
+    if (this.opt.log && r.min > 0) {
+      return Math.exp(Math.log(r.min) + t * (Math.log(r.max) - Math.log(r.min)));
+    }
+    return r.min + t * (r.max - r.min);
+  }
+
+  /** preço do i-ésimo traço da grade (de cima para baixo) */
+  private precoDaGrade(i: number, r: { min: number; max: number }): number {
+    const t = i / 4;
+    if (this.opt.log && r.min > 0) {
+      return Math.exp(Math.log(r.max) + (Math.log(r.min) - Math.log(r.max)) * t);
+    }
+    return r.max - (r.max - r.min) * t;
   }
 
   /* ---------------- desenho ---------------- */
@@ -286,16 +328,14 @@ export class ChartEngine {
     ctx.font = "11px ui-monospace, monospace";
     ctx.textAlign = "left";
     for (let i = 0; i <= 4; i++) {
-      const y = this.priceH * (i / 4);
+      const preco = this.precoDaGrade(i, r);
+      const y = this.yOf(preco, r);
       if (this.opt.gridH) {
         ctx.beginPath();
         ctx.moveTo(0, y);
         ctx.lineTo(this.plotW, y);
         ctx.stroke();
       }
-      const preco = this.opt.log
-        ? Math.exp(Math.log(r.max) + ((Math.log(r.min) - Math.log(r.max)) * i) / 4)
-        : r.max - ((r.max - r.min) * i) / 4;
       ctx.fillText(preco.toFixed(this.opt.precision), this.plotW + 6, y + 4);
     }
 
@@ -328,7 +368,7 @@ export class ChartEngine {
       ctx.stroke();
     }
 
-    // RSI 14
+    // RSI
     if (this.rsiOn && this.rsiH) {
       const top = this.priceH + this.volH;
       const h = this.rsiH;
@@ -364,7 +404,7 @@ export class ChartEngine {
       ctx.lineWidth = 1;
       ctx.fillStyle = this.opt.text;
       ctx.font = "10px ui-monospace, monospace";
-      ctx.fillText("RSI 14", 6, top + 12);
+      ctx.fillText(`RSI ${this.rsiPeriodo}`, 6, top + 12);
     }
 
     // candles
@@ -416,21 +456,23 @@ export class ChartEngine {
 
     // último preço
     const last = vis[vis.length - 1];
-    const yLast = this.yOf(last.close, r);
-    const cor = last.close >= last.open ? this.opt.up : this.opt.down;
-    ctx.strokeStyle = cor;
-    ctx.setLineDash([3, 3]);
-    ctx.beginPath();
-    ctx.moveTo(0, yLast);
-    ctx.lineTo(this.plotW, yLast);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.fillStyle = cor;
-    const tag = last.close.toFixed(last.close >= 100 ? 2 : 4);
-    const wTag = ctx.measureText(tag).width + 10;
-    ctx.fillRect(this.plotW + 2, yLast - 8, wTag, 16);
-    ctx.fillStyle = "#06101f";
-    ctx.fillText(tag, this.plotW + 7, yLast + 4);
+    if (last) {
+      const yLast = this.yOf(last.close, r);
+      const cor = last.close >= last.open ? this.opt.up : this.opt.down;
+      ctx.strokeStyle = cor;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.moveTo(0, yLast);
+      ctx.lineTo(this.plotW, yLast);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = cor;
+      const tag = last.close.toFixed(last.close >= 100 ? 2 : 4);
+      const wTag = ctx.measureText(tag).width + 10;
+      ctx.fillRect(this.plotW + 2, yLast - 8, wTag, 16);
+      ctx.fillStyle = "#06101f";
+      ctx.fillText(tag, this.plotW + 7, yLast + 4);
+    }
 
     // eixo de tempo
     ctx.fillStyle = this.opt.text;
@@ -472,7 +514,7 @@ export class ChartEngine {
       const i = Math.floor(x / cw);
       const c = vis[Math.min(Math.max(i, 0), vis.length - 1)];
       if (c) {
-        const price = r.max - ((r.max - r.min) * y) / this.priceH;
+        const price = this.priceOfY(y, r);
         ctx.fillStyle = "#0b1220";
         ctx.fillRect(8, 8, 258, 22);
         ctx.fillStyle = "#e2e8f0";
@@ -511,7 +553,7 @@ export class ChartEngine {
         return this.xOf(i);
       },
       yOfPrice: (price: number) => this.yOf(price, r),
-      priceOfY: (y: number) => r.max - ((r.max - r.min) * y) / this.priceH,
+      priceOfY: (y: number) => this.priceOfY(y, r),
       timeAtX: (x: number) => {
         const i = Math.min(this.bars - 1, Math.max(0, Math.floor(x / cw)));
         return this.data[Math.min(this.data.length - 1, this.offset + i)]?.time ?? 0;
@@ -566,7 +608,7 @@ export class ChartEngine {
         } else {
           const cw = this.plotW / Math.max(1, this.bars);
           const delta = Math.round((this.dragX - ev.clientX) / cw);
-          this.offset = clamp(this.dragOffset + delta, 0, Math.max(0, this.data.length - this.bars));
+          this.offset = clamp(this.dragOffset + delta, 0, this.maxOffset());
         }
       }
       this.draw();
@@ -591,7 +633,7 @@ export class ChartEngine {
       const ancora = (this.mouse?.x ?? this.plotW / 2) / this.plotW;
       const idxAncora = this.offset + Math.round(ancora * this.bars);
       this.bars = novo;
-      this.offset = clamp(Math.round(idxAncora - ancora * novo), 0, Math.max(0, this.data.length - novo));
+      this.offset = clamp(Math.round(idxAncora - ancora * novo), 0, this.maxOffset());
       this.draw();
     };
 

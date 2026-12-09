@@ -57,6 +57,7 @@
         <button class="m-btn" id="m-rsi" aria-pressed="false">RSI 14</button>
         <button class="m-btn" id="m-reset">Ajustar</button>
         <button class="m-btn" id="m-config">⚙ Config</button>
+        <button class="m-btn" id="m-mtf">RSI MTF</button>
         <button class="m-btn" id="m-alertas">🔔 Alertas</button>
         <button class="m-btn" id="m-layouts">Layouts</button>
       </div>
@@ -65,6 +66,13 @@
     <div class="motor-canvas">
       <canvas id="canvas"></canvas>
     </div>
+    <div class="motor-mtf" id="m-mtf-panel" hidden>
+      <table class="mtf-tabela">
+        <thead><tr><th>Timeframe</th><th>RSI 14</th><th>30</th><th>70</th><th>Estado</th></tr></thead>
+        <tbody id="mtf-corpo"><tr><td colspan="5">calculando…</td></tr></tbody>
+      </table>
+    </div>
+
     <div class="motor-alertas" id="m-alertas-panel" hidden>
       <div class="al-row">
         <label>Preço <input type="number" id="al-preco" step="any"></label>
@@ -247,6 +255,13 @@
     display: block;
     cursor: crosshair;
   }
+  .motor-mtf { padding: 10px 12px; border-top: 1px solid var(--border); background: rgba(18,22,33,.9); }
+  .mtf-tabela { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: .75rem; }
+  .mtf-tabela th { text-align: left; color: var(--text-dim); font-weight: 500; padding: 3px 8px; border-bottom: 1px solid var(--border); }
+  .mtf-tabela td { padding: 3px 8px; border-bottom: 1px solid rgba(43,51,75,.35); }
+  .mtf-tabela .sc { color: #ef4444; }
+  .mtf-tabela .sv { color: #10b981; }
+
   .motor-alertas, .motor-layouts {
     padding: 10px 12px; border-top: 1px solid var(--border);
     background: rgba(18,22,33,.9); font-family: var(--mono); font-size: .74rem; color: var(--text-dim);
