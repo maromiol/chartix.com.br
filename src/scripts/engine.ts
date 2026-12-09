@@ -4,7 +4,7 @@
  * crosshair e faixa de preço; responde a zoom, pan e toque.
  */
 import type { Candle } from "./market";
-import { Drawings, type Tool } from "./drawings";
+import { Drawings, type Tool } from "./draw";
 
 export interface EngineOptions {
   up?: string;

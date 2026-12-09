@@ -23,18 +23,34 @@ import Base from "../layouts/Base.astro";
       <div class="motor-group">
         <select id="m-tool" class="m-select" aria-label="Ferramenta de desenho">
           <option value="none">Cursor</option>
-          <option value="trend">Linha de tendência</option>
-          <option value="ray">Raio</option>
-          <option value="hline">Linha horizontal</option>
-          <option value="vline">Linha vertical</option>
-          <option value="rect">Retângulo</option>
-          <option value="ellipse">Elipse</option>
-          <option value="fib">Fibonacci</option>
-          <option value="fibext">Extensão de Fibonacci</option>
-          <option value="arrow">Seta</option>
-          <option value="text">Texto</option>
-          <option value="measure">Medição</option>
-          <option value="brush">Traço livre</option>
+          <optgroup label="Linhas">
+            <option value="trend">Linha de tendência</option>
+            <option value="ray">Raio</option>
+            <option value="hray">Raio horizontal</option>
+            <option value="hline">Linha horizontal</option>
+            <option value="vline">Linha vertical</option>
+            <option value="cross">Linha cruzada</option>
+          </optgroup>
+          <optgroup label="Canais e estruturas">
+            <option value="channel">Canal paralelo</option>
+            <option value="pitchfork">Pitchfork</option>
+            <option value="triangle">Triângulo</option>
+          </optgroup>
+          <optgroup label="Formas">
+            <option value="rect">Retângulo</option>
+            <option value="ellipse">Elipse</option>
+            <option value="brush">Traço livre</option>
+          </optgroup>
+          <optgroup label="Fibonacci">
+            <option value="fib">Retração de Fibonacci</option>
+            <option value="fibext">Extensão de Fibonacci</option>
+          </optgroup>
+          <optgroup label="Anotação e medição">
+            <option value="arrow">Seta</option>
+            <option value="text">Texto</option>
+            <option value="measure">Medição</option>
+            <option value="pos">Posição (entrada/stop/alvo)</option>
+          </optgroup>
         </select>
         <button class="m-btn" id="m-undo" title="Desfazer (Ctrl+Z)">Desfazer</button>
         <button class="m-btn" id="m-clear" title="Limpar desenhos deste ativo">Limpar</button>

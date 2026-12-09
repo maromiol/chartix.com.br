@@ -1,6 +1,6 @@
 import { fetchCandles, fetchTicker, fmtPrice, type Candle } from "./market";
 import { ChartEngine } from "./engine";
-import type { Tool } from "./drawings";
+import type { Tool } from "./draw";
 
 const canvas = document.getElementById("canvas") as HTMLCanvasElement | null;
 const status = document.getElementById("m-status");
