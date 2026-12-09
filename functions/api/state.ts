@@ -32,13 +32,11 @@ let schemaOk = false;
 
 async function garantirSchema(db: D1) {
   if (schemaOk) return;
-  await db.exec(
-    `CREATE TABLE IF NOT EXISTS estado (
-       chave TEXT PRIMARY KEY,
-       valor TEXT NOT NULL,
-       atualizado_em INTEGER NOT NULL
-     );`,
-  );
+  await db
+    .prepare(
+      "CREATE TABLE IF NOT EXISTS estado (chave TEXT PRIMARY KEY, valor TEXT NOT NULL, atualizado_em INTEGER NOT NULL)",
+    )
+    .run();
   schemaOk = true;
 }
 
