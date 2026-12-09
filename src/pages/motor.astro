@@ -1,11 +1,15 @@
 ---
 import Base from "../layouts/Base.astro";
-import Motor from "../components/Motor.astro";
 ---
 
-<Base
-  title="Motor próprio — Chartix"
-  description="Gráfico desenhado em canvas pelo motor do Chartix, sem biblioteca de terceiros."
->
-  <Motor />
+<Base title="Terminal — Chartix" description="O terminal do Chartix fica em /demo.">
+  <meta http-equiv="refresh" content="0; url=/demo/" />
+  <section class="sec">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2>O terminal mudou de endereço</h2>
+        <p>Abrindo o <a href="/demo">terminal</a>…</p>
+      </div>
+    </div>
+  </section>
 </Base>
