@@ -1,0 +1,84 @@
+---
+import "../styles/global.css";
+
+interface Props {
+  title: string;
+  description: string;
+  bodyClass?: string;
+}
+
+const { title, description, bodyClass = "" } = Astro.props;
+const canonical = new URL(Astro.url.pathname, Astro.site);
+---
+
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <meta name="theme-color" content="#090b11" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Chartix" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&family=JetBrains+Mono:wght@400;700&display=swap"
+    />
+  </head>
+  <body class={bodyClass}>
+    <header class="site-head nav">
+      <a class="skip" href="#conteudo">Ir para o conteúdo</a>
+      <div class="wrap bar">
+        <a class="logo" href="/" aria-label="Chartix — página inicial">
+          <svg class="logo-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+            <rect x="1" y="1" width="30" height="30" rx="8" fill="#0f1420" stroke="#2b334b" />
+            <path d="M7 21.5 12.2 15l4.1 3.6L25 9.5" fill="none" stroke="#2962ff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+            <circle cx="25" cy="9.5" r="2.1" fill="#10b981" />
+          </svg>
+          <span>Chart<b>ix</b></span>
+        </a>
+
+        <nav class="links" aria-label="Navegação principal">
+          <a href="/#recursos">Recursos</a>
+          <a href="/#sem-hospedagem">Como funciona</a>
+          <a href="/roadmap">Roadmap</a>
+          <a class="btn btn-primary" href="/demo">Abrir o gráfico</a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="conteudo">
+      <slot />
+    </main>
+
+    <footer class="site-foot closing">
+      <div class="wrap">
+        <div class="foot-grid">
+          <div>
+            <strong>Chartix</strong> — análise gráfica estática, publicada pelo GitHub.
+            <div style="margin-top: 6px">chartix.com.br</div>
+          </div>
+          <nav class="foot-links" aria-label="Navegação do rodapé">
+            <a href="/demo">Gráfico</a>
+            <a href="/roadmap">Roadmap</a>
+            <a href="/#sem-hospedagem">Publicação</a>
+          </nav>
+        </div>
+        <p class="disclaimer">
+          Conteúdo informativo. Não é recomendação de investimento. Dados de mercado da Binance
+          (públicos, sem autenticação) e podem apresentar atraso ou indisponibilidade da fonte.
+          Números de capacidade citados foram medidos no código-fonte em 09/12/2026.
+        </p>
+      </div>
+    </footer>
+  </body>
+</html>

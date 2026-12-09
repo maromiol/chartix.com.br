@@ -1,0 +1,163 @@
+{
+ "gerado_em": "2026-12-09T17:00:40-03:00",
+ "projeto": {
+  "nome": "Chartix",
+  "dominio": "chartix.com.br",
+  "pasta": "E:\\chartix.com.br"
+ },
+ "stack_site": {
+  "astro": "^5.1.1",
+  "lightweight_charts": "4.2.0",
+  "node_medido": "v26.14.0 (E:/Tools/node/node.exe)",
+  "saida": "static (dist/)"
+ },
+ "tamanhos": {
+  "fonte_total_bytes": 319909,
+  "fonte_total_linhas": 9134,
+  "src_arquivos": 11,
+  "src_linhas": 3376,
+  "paginas": 4,
+  "dist_arquivos": 14,
+  "dist_bytes": 247832,
+  "dist_gzip_bytes": 81606
+ },
+ "paginas": [
+  "/",
+  "/chart",
+  "/demo",
+  "/roadmap"
+ ],
+ "motor_medido": {
+  "rotas_api": 14,
+  "indicadores_expostos": 57,
+  "simbolos_catalogo": 287115,
+  "mercados": 9,
+  "catalogo_classes": {
+   "equities": 111574,
+   "etfs": 36473,
+   "funds": 56437,
+   "indices": 75504,
+   "currencies": 2556,
+   "cryptos": 3362,
+   "moneymarkets": 1209
+  },
+  "catalogo_fonte": "FinanceDatabase (MIT) - github.com/JerBouma/FinanceDatabase",
+  "catalogo_data": "2026-09-14"
+ },
+ "arquivos": [
+  {
+   "path": ".gitignore",
+   "bytes": 84,
+   "lines": 9,
+   "sha256": "7ab48fd989d252e2"
+  },
+  {
+   "path": "README.md",
+   "bytes": 1625,
+   "lines": 48,
+   "sha256": "326f220d53af884d"
+  },
+  {
+   "path": "astro.config.mjs",
+   "bytes": 437,
+   "lines": 15,
+   "sha256": "abafaf4b844dbfd7"
+  },
+  {
+   "path": "package-lock.json",
+   "bytes": 204722,
+   "lines": 5651,
+   "sha256": "44be7b399eb56801"
+  },
+  {
+   "path": "package.json",
+   "bytes": 527,
+   "lines": 21,
+   "sha256": "c00c670bcc659fdc"
+  },
+  {
+   "path": "public/favicon.svg",
+   "bytes": 344,
+   "lines": 5,
+   "sha256": "d18d615dbaf2f976"
+  },
+  {
+   "path": "public/robots.txt",
+   "bytes": 68,
+   "lines": 4,
+   "sha256": "8b4f87b37ea87022"
+  },
+  {
+   "path": "src/layouts/Base.astro",
+   "bytes": 3350,
+   "lines": 84,
+   "sha256": "f39266ce412e43ed"
+  },
+  {
+   "path": "src/pages/chart.astro",
+   "bytes": 9071,
+   "lines": 160,
+   "sha256": "7ec93bb9c3c4bb22"
+  },
+  {
+   "path": "src/pages/demo.astro",
+   "bytes": 2813,
+   "lines": 73,
+   "sha256": "d94950bf1130eae6"
+  },
+  {
+   "path": "src/pages/index.astro",
+   "bytes": 9136,
+   "lines": 215,
+   "sha256": "1fc30522a0f31ed8"
+  },
+  {
+   "path": "src/pages/roadmap.astro",
+   "bytes": 11556,
+   "lines": 274,
+   "sha256": "82e1d2214b2a07c1"
+  },
+  {
+   "path": "src/scripts/chart.ts",
+   "bytes": 8504,
+   "lines": 255,
+   "sha256": "3e0d408f93787bd6"
+  },
+  {
+   "path": "src/scripts/hero.ts",
+   "bytes": 3661,
+   "lines": 111,
+   "sha256": "335aaf4576820528"
+  },
+  {
+   "path": "src/scripts/market.ts",
+   "bytes": 4392,
+   "lines": 140,
+   "sha256": "22206075201d234d"
+  },
+  {
+   "path": "src/scripts/terminal.ts",
+   "bytes": 33281,
+   "lines": 932,
+   "sha256": "8eb07b3229625472"
+  },
+  {
+   "path": "src/styles/global.css",
+   "bytes": 16126,
+   "lines": 696,
+   "sha256": "58704d6786625373"
+  },
+  {
+   "path": "src/styles/terminal.css",
+   "bytes": 10103,
+   "lines": 436,
+   "sha256": "102dc851d0dc6cdd"
+  },
+  {
+   "path": "tsconfig.json",
+   "bytes": 109,
+   "lines": 5,
+   "sha256": "b5b0a5b04a14cddd"
+  }
+ ]
+}

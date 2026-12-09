@@ -1,0 +1,215 @@
+---
+import Base from "../layouts/Base.astro";
+---
+
+<Base
+  title="Chartix — análise gráfica estática, sem servidor e sem mensalidade"
+  description="Gráficos de candles, indicadores e multi-mercado em um site estático publicado pelo GitHub e servido pela Cloudflare. Abra o gráfico direto no navegador."
+>
+  <section class="section hero" style="--h: 1">
+    <div class="wrap hero-grid">
+      <div class="hero-copy">
+        <span class="eyebrow"><span class="dot"></span>Astro · GitHub · Cloudflare Pages</span>
+        <h1>Análise gráfica <span class="hl">sem servidor</span> e sem mensalidade.</h1>
+        <p class="lede">
+          Um site estático que abre candles, indicadores e multi-mercado direto no navegador.
+          O código mora no GitHub; a Cloudflare publica em 300+ cidades. Não existe máquina
+          ligada, não existe fatura de hospedagem.
+        </p>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="/demo">Abrir o gráfico</a>
+          <a class="btn btn-ghost" href="#sem-hospedagem">Ver como é publicado</a>
+        </div>
+        <p class="hero-note">
+          Dados públicos da Binance, buscados pelo seu navegador: <code>api.binance.com</code>.
+          Nenhuma chave de API no site.
+        </p>
+      </div>
+
+      <div class="live-card" aria-label="Gráfico ao vivo do BTC">
+        <div class="live-head">
+          <div class="pair">BTC/USDT <small>1H</small></div>
+          <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap">
+            <span class="price" id="hero-price">—</span>
+            <span class="chg flat" id="hero-chg">—</span>
+          </div>
+        </div>
+        <div id="hero-chart" role="img" aria-label="Candles do BTC/USDT no gráfico de 1 hora"></div>
+        <div class="live-foot">
+          <span id="hero-msg">Conectando à Binance…</span>
+          <span id="hero-vol"></span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section stats" style="--h: 1">
+    <div class="wrap stats-grid">
+      <div class="stat">
+        <div class="n">287.115</div>
+        <div class="l">símbolos pesquisáveis (FinanceDatabase, MIT)</div>
+      </div>
+      <div class="stat">
+        <div class="n">57</div>
+        <div class="l">indicadores expostos pela API do motor</div>
+      </div>
+      <div class="stat">
+        <div class="n">9</div>
+        <div class="l">mercados com sessão de negociação própria</div>
+      </div>
+      <div class="stat">
+        <div class="n">0</div>
+        <div class="l">servidores necessários para publicar este site</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section sec" id="recursos" style="--h: 2">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2>O que o motor já entrega — medido no código</h2>
+        <p>
+          Os números abaixo saem do código-fonte auditado em 09/12/2026, não de material de
+          marketing. O que ainda falta está listado no roadmap, item por item.
+        </p>
+      </div>
+
+      <div class="cards">
+        <article class="card">
+          <div class="ico" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 17l5-6 4 3 6-8"/><path d="M3 21h18"/></svg>
+          </div>
+          <h3>Runtime Pine próprio</h3>
+          <p>
+            Parser e executor barra por barra rodando local, com <code>request.security</code>
+            multi-timeframe e <code>input.*</code> dinâmico. Sem limite de indicadores por gráfico
+            e sem paywall.
+          </p>
+          <span class="tag">backend/app/pine/</span>
+        </article>
+
+        <article class="card">
+          <div class="ico" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="12" width="4" height="8"/><rect x="10" y="6" width="4" height="14"/><rect x="17" y="9" width="4" height="11"/></svg>
+          </div>
+          <h3>Backtest com otimização</h3>
+          <p>
+            Motor barra a barra com cruzamento de médias, grid search de parâmetros e
+            walk-forward. Relatório com Sharpe, profit factor e taxa de acerto.
+          </p>
+          <span class="tag">/api/backtest</span>
+        </article>
+
+        <article class="card">
+          <div class="ico" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4v16h16"/><path d="M8 14l3-4 3 2 4-6"/></svg>
+          </div>
+          <h3>Perfil de volume e fluxo</h3>
+          <p>
+            VPVR com POC e área de valor, além de agregação de trades e detecção de
+            ordens grandes (acima de US$ 100 mil) lidas da Binance.
+          </p>
+          <span class="tag">/api/vpvr · /api/agg-trades</span>
+        </article>
+
+        <article class="card">
+          <div class="ico" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+          </div>
+          <h3>Replay de mercado</h3>
+          <p>
+            Modo treino: cursor por data, play, pausa, passo a passo e velocidade.
+            O gráfico revela o passado vela por vela, sem espiar o futuro.
+          </p>
+          <span class="tag">ReplayBar · lib/replay.ts</span>
+        </article>
+
+        <article class="card">
+          <div class="ico" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h4l2-7 4 14 2-7h6"/></svg>
+          </div>
+          <h3>Nove mercados, sessões reais</h3>
+          <p>
+            Cripto 24/7, B3 das 10h às 17h, EUA, índices, futuros, câmbio, ETFs, renda fixa e
+            ações globais — com sombreamento do pregão fechado.
+          </p>
+          <span class="tag">app/markets.py</span>
+        </article>
+
+        <article class="card">
+          <div class="ico" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+          </div>
+          <h3>Indicadores além do básico</h3>
+          <p>
+            RSI, MACD, bandas, VWAP, SuperTrend, Ichimoku, Keltner, ADX, Aroon, Ehlers,
+            Nadaraya-Watson, SMC (BOS, OB, FVG) e Wyckoff.
+          </p>
+          <span class="tag">/api/indicators</span>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section sec" id="sem-hospedagem" style="--h: 1">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2>Como um site funciona sem hospedagem</h2>
+        <p>
+          A página é montada no seu computador, versionada no GitHub e distribuída como arquivo
+          estático. Quem entrega ao visitante é a rede da Cloudflare — não um servidor seu.
+        </p>
+      </div>
+
+      <div class="steps">
+        <div class="step">
+          <h3>Build estático</h3>
+          <p>
+            <code>npm run build</code> gera a pasta <code>dist/</code> com HTML, CSS e JavaScript.
+            Nada de banco de dados, nada de processo rodando no servidor.
+          </p>
+        </div>
+        <div class="step">
+          <h3>GitHub guarda o código</h3>
+          <p>
+            O repositório é a fonte da verdade. Cada <code>push</code> na branch principal é um
+            novo candidato a publicação — e o histórico inteiro fica registrado.
+          </p>
+        </div>
+        <div class="step">
+          <h3>Cloudflare Pages publica</h3>
+          <p>
+            A Cloudflare conecta no repositório, roda o build e distribui os arquivos pela borda
+            global. O domínio <code>chartix.com.br</code> aponta por DNS para essa entrega.
+          </p>
+        </div>
+      </div>
+
+      <div class="callout">
+        <strong>Custo de infraestrutura:</strong> a camada gratuita da Cloudflare Pages cobre
+        sites estáticos com build automático e domínio próprio. Não há mensalidade de hospedagem
+        enquanto o projeto couber nessa camada — o limite é de requisições e minutos de build, e
+        a conta é da Cloudflare, não deste documento.
+      </div>
+    </div>
+  </section>
+
+  <section class="section sec" style="--h: 1">
+    <div class="wrap">
+      <div class="cta">
+        <div>
+          <h2>O gráfico está a um clique</h2>
+          <p>
+            Candles, EMA 20/50 e RSI calculados no navegador, com preço ao vivo da Binance.
+            Sem cadastro, sem instalação.
+          </p>
+        </div>
+        <a class="btn btn-primary" href="/demo">Abrir o gráfico ao vivo</a>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    import "../scripts/hero";
+  </script>
+</Base>

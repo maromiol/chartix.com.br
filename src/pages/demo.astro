@@ -1,0 +1,73 @@
+---
+import Base from "../layouts/Base.astro";
+import { SYMBOLS, TIMEFRAMES } from "../scripts/market";
+---
+
+<Base
+  title="Gráfico ao vivo — Chartix"
+  description="Candles, EMA 20/50 e RSI da Binance, calculados no navegador. Site estático, sem cadastro e sem servidor."
+>
+  <div class="wrap demo-shell">
+    <aside class="panel" aria-label="Controles do gráfico">
+      <h2>Ativo</h2>
+      <div class="sym-list" role="group" aria-label="Escolher ativo">
+        {
+          SYMBOLS.map((s, i) => (
+            <button type="button" data-symbol={s.id} aria-pressed={i === 0 ? "true" : "false"}>
+              {s.label}
+            </button>
+          ))
+        }
+      </div>
+
+      <h2 style="margin-top: 18px">Período</h2>
+      <div class="tf-row" role="group" aria-label="Escolher período">
+        {
+          TIMEFRAMES.map((tf, i) => (
+            <button type="button" data-tf={tf} aria-pressed={tf === "1h" ? "true" : "false"}>
+              {tf.toUpperCase()}
+            </button>
+          ))
+        }
+      </div>
+
+      <h2 style="margin-top: 18px">Indicadores</h2>
+      <div class="ind-row" style="display: flex; flex-direction: column; gap: 4px">
+        <button type="button" id="t-ema20" aria-pressed="true">EMA 20</button>
+        <button type="button" id="t-ema50" aria-pressed="true">EMA 50</button>
+        <button type="button" id="t-rsi" aria-pressed="true">RSI 14</button>
+      </div>
+
+      <p style="margin-top: 18px; font-size: 0.76rem; color: var(--text-dim); line-height: 1.5">
+        Cálculo no navegador sobre candles públicos da Binance. Sem chave de API e sem
+        armazenamento do seu lado.
+      </p>
+    </aside>
+
+    <section class="chart-panel" aria-label="Gráfico de candles">
+      <div class="panel chart-head">
+        <div style="display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap">
+          <strong id="d-pair" style="font-size: 1rem">BTC/USDT</strong>
+          <span class="price" id="d-price">—</span>
+          <span class="chg flat" id="d-chg">—</span>
+          <span class="tag" id="d-tf" style="margin: 0">1H</span>
+        </div>
+        <div class="legend">
+          <span class="sw"><i style="background: #2962ff"></i>EMA 20</span>
+          <span class="sw"><i style="background: #f5b942"></i>EMA 50</span>
+          <span class="sw"><i style="background: #a78bfa"></i>RSI 14</span>
+        </div>
+      </div>
+
+      <div class="chart-main">
+        <div id="chart" role="img" aria-label="Gráfico de candles do ativo selecionado"></div>
+        <div id="rsi-pane" role="img" aria-label="Painel do RSI de 14 períodos"></div>
+      </div>
+      <p class="chart-msg" id="d-msg" role="status" aria-live="polite">Carregando…</p>
+    </section>
+  </div>
+
+  <script>
+    import "../scripts/chart";
+  </script>
+</Base>
