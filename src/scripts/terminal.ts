@@ -648,6 +648,47 @@ function checkAlerts(prev: number, now: number) {
   }
 }
 
+
+/* ---------------- derivativos (futuros Binance, público) ---------------- */
+const FUT = "https://fapi.binance.com";
+
+async function paintDeriv() {
+  const set = (id: string, v: string) => {
+    const el = $(id);
+    if (el) el.textContent = v;
+  };
+  const sym = st.symbol;
+  try {
+    const [pi, oi, ls, tk] = await Promise.all([
+      fetch(`${FUT}/fapi/v1/premiumIndex?symbol=${sym}`).then((r) => r.json()),
+      fetch(`${FUT}/fapi/v1/openInterest?symbol=${sym}`).then((r) => r.json()),
+      fetch(`${FUT}/futures/data/globalLongShortAccountRatio?symbol=${sym}&period=1h&limit=1`).then((r) => r.json()),
+      fetch(`${FUT}/futures/data/takerlongshortRatio?symbol=${sym}&period=1h&limit=1`).then((r) => r.json()),
+    ]);
+
+    const fr = Number(pi?.lastFundingRate) * 100;
+    set("dv-funding", Number.isFinite(fr) ? `${fr.toFixed(4)}%` : "—");
+    const nf = Number(pi?.nextFundingTime);
+    set("dv-next", Number.isFinite(nf) ? `${new Date(nf).toISOString().slice(11, 16)} UTC` : "—");
+    const oiv = Number(oi?.openInterest);
+    set("dv-oi", Number.isFinite(oiv) ? `${fmtCompact(oiv)} ${sym.replace("USDT", "")}` : "—");
+
+    const row = Array.isArray(ls) && ls.length ? ls[0] : null;
+    const l = Number(row?.longAccount) * 100;
+    const sh = Number(row?.shortAccount) * 100;
+    set("dv-ls", Number.isFinite(l) ? `${l.toFixed(1)}% / ${sh.toFixed(1)}%` : "—");
+
+    const tr = Array.isArray(tk) && tk.length ? Number(tk[0]?.buySellRatio) : NaN;
+    set("dv-taker", Number.isFinite(tr) ? tr.toFixed(2) : "—");
+  } catch {
+    set("dv-funding", "indisponível");
+    set("dv-next", "—");
+    set("dv-oi", "—");
+    set("dv-ls", "—");
+    set("dv-taker", "—");
+  }
+}
+
 function toast(msg: string) {
   const el = document.createElement("div");
   el.className = "toast";
@@ -819,12 +860,13 @@ function bind() {
     b.addEventListener("click", () => {
       const pane = b.dataset.pane!;
       document.querySelectorAll<HTMLButtonElement>("[data-pane]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
-      for (const p of ["asset", "watch", "alerts"]) {
+      for (const p of ["asset", "watch", "alerts", "deriv"]) {
         const el = $(`pane-${p}`);
         if (el) el.hidden = p !== pane;
       }
       if (pane === "watch") paintWatch();
       if (pane === "alerts") paintAlerts();
+      if (pane === "deriv") paintDeriv();
     });
   });
 
@@ -903,6 +945,7 @@ function bind() {
   }, 1000);
 
   watchTimer = window.setInterval(paintWatch, 20000);
+  window.setInterval(paintDeriv, 30000);
 }
 
 function init() {

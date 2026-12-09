@@ -97,6 +97,7 @@ import "../styles/terminal.css";
           <button role="tab" data-pane="asset" aria-pressed="true">Ativo</button>
           <button role="tab" data-pane="watch" aria-pressed="false">Lista</button>
           <button role="tab" data-pane="alerts" aria-pressed="false">Alertas</button>
+          <button role="tab" data-pane="deriv" aria-pressed="false">Derivados</button>
         </div>
 
         <div class="dock-body">
@@ -124,6 +125,17 @@ import "../styles/terminal.css";
             <div id="wl-body"></div>
           </div>
 
+
+          <div class="dock-pane" id="pane-deriv" hidden>
+            <p style="font-size: 0.74rem; color: var(--text-dim); margin-bottom: 8px">
+              Dados públicos de futuros da Binance (sem chave). Atualiza a cada 30 s.
+            </p>
+            <div class="kv"><span>Funding rate</span><b id="dv-funding">—</b></div>
+            <div class="kv"><span>Próximo funding</span><b id="dv-next">—</b></div>
+            <div class="kv"><span>Open interest</span><b id="dv-oi">—</b></div>
+            <div class="kv"><span>Long / Short (contas)</span><b id="dv-ls">—</b></div>
+            <div class="kv"><span>Compra agressora (taker)</span><b id="dv-taker">—</b></div>
+          </div>
           <div class="dock-pane" id="pane-alerts" hidden>
             <p style="font-size: 0.74rem; color: var(--text-dim); margin-bottom: 8px">
               Alerta de preço disparado no navegador, por WebSocket. Sem servidor.

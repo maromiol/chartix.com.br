@@ -64,6 +64,15 @@ Formato: o que mudou, por que, e como foi verificado.
 
 ---
 
+
+### 18:15 · Publicação e segurança
+- Repositório `maromiol/chartix.com.br` recebeu o código (branch `main`); Cloudflare Pages criado a partir do Git.
+- Site no ar em `chartix-com-br.pages.dev`; as quatro rotas respondem 200.
+- Cabeçalhos de segurança (`public/_headers`): CSP restrita, HSTS, `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, `COOP` e cache imutável para `_astro`.
+- **Deploy automático confirmado**: o commit `95cf361` disparou build e os cabeçalhos apareceram no domínio `pages.dev` (1 medida por `curl -I`).
+- Domínio próprio pendente: a zona `chartix.com.br` está em `pending` porque o Registro.br ainda aponta para `a.auto.dns.br`/`b.auto.dns.br`; o Cloudflare atribuiu `n.ns.cloudflare.com` e `a.ns.cloudflare.com`.
+- Painel **Derivados** adicionado ao terminal (funding, próximo funding, open interest, long/short por conta, razão taker) com dados públicos de `fapi.binance.com`, medidos em execução: funding 0,0028%, OI 110,7 mil BTC, long/short 59/41, taker 1,15.
+
 ## Como registrar a próxima mudança
 
 1. Alterar código e rodar o ciclo de verificação de `09_TESTS.md` (build → CSS → `tsc` → navegador → overflow).
