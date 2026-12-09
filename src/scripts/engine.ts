@@ -36,6 +36,8 @@ export class ChartEngine {
   private dragOffset = 0;
   private opt: Required<EngineOptions>;
   private ro: ResizeObserver;
+  private rsiOn = false;
+  private rsiVals: (number | null)[] = [];
 
   constructor(canvas: HTMLCanvasElement, options: EngineOptions = {}) {
     this.canvas = canvas;
@@ -70,6 +72,12 @@ export class ChartEngine {
     this.draw();
   }
 
+  setRsi(on: boolean) {
+    this.rsiOn = on;
+    this.rsiVals = on ? rsi(this.data.map((c) => c.close), 14) : [];
+    this.draw();
+  }
+
   reset() {
     this.bars = Math.min(this.data.length, Math.max(40, Math.round(this.data.length * 0.55)));
     this.offset = Math.max(0, this.data.length - this.bars);
@@ -91,8 +99,9 @@ export class ChartEngine {
   private get padB() { return 22; }
   private get plotW() { return this.width - this.padR; }
   private get plotH() { return this.height - this.padB; }
-  private get volH() { return this.opt.volume ? Math.round(this.plotH * 0.18) : 0; }
-  private get priceH() { return this.plotH - this.volH; }
+  private get volH() { return this.opt.volume ? Math.round(this.plotH * 0.16) : 0; }
+  private get rsiH() { return this.rsiOn ? Math.round(this.plotH * 0.2) : 0; }
+  private get priceH() { return this.plotH - this.volH - this.rsiH; }
 
   private visible(): Candle[] {
     return this.data.slice(this.offset, this.offset + this.bars);
@@ -179,6 +188,45 @@ export class ChartEngine {
       ctx.moveTo(0, base);
       ctx.lineTo(this.plotW, base);
       ctx.stroke();
+    }
+
+    // RSI 14
+    if (this.rsiOn && this.rsiH) {
+      const top = this.priceH + this.volH;
+      const h = this.rsiH;
+      ctx.strokeStyle = this.opt.grid;
+      ctx.beginPath();
+      ctx.moveTo(0, top);
+      ctx.lineTo(this.plotW, top);
+      ctx.stroke();
+
+      for (const nivel of [30, 70]) {
+        const y = top + h - (nivel / 100) * h;
+        ctx.strokeStyle = nivel === 70 ? "rgba(239,68,68,0.35)" : "rgba(16,185,129,0.35)";
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(this.plotW, y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      ctx.strokeStyle = "#a78bfa";
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      let started = false;
+      for (let i = 0; i < vis.length; i++) {
+        const v = this.rsiVals[this.offset + i];
+        if (v === null || v === undefined) continue;
+        const x = this.xOf(i);
+        const y = top + h - (v / 100) * h;
+        if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      ctx.lineWidth = 1;
+      ctx.fillStyle = this.opt.text;
+      ctx.font = "10px ui-monospace, monospace";
+      ctx.fillText("RSI 14", 6, top + 12);
     }
 
     // candles
@@ -344,6 +392,27 @@ function ema(values: number[], period: number): (number | null)[] {
   for (let i = period; i < values.length; i++) {
     prev = values[i] * k + prev * (1 - k);
     out[i] = prev;
+  }
+  return out;
+}
+
+function rsi(values: number[], period = 14): (number | null)[] {
+  const out: (number | null)[] = new Array(values.length).fill(null);
+  if (values.length <= period) return out;
+  let gain = 0;
+  let loss = 0;
+  for (let i = 1; i <= period; i++) {
+    const d = values[i] - values[i - 1];
+    if (d >= 0) gain += d; else loss -= d;
+  }
+  gain /= period;
+  loss /= period;
+  out[period] = loss === 0 ? 100 : 100 - 100 / (1 + gain / loss);
+  for (let i = period + 1; i < values.length; i++) {
+    const d = values[i] - values[i - 1];
+    gain = (gain * (period - 1) + Math.max(d, 0)) / period;
+    loss = (loss * (period - 1) + Math.max(-d, 0)) / period;
+    out[i] = loss === 0 ? 100 : 100 - 100 / (1 + gain / loss);
   }
   return out;
 }

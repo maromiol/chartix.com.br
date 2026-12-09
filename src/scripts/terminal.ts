@@ -1,6 +1,6 @@
 /**
  * Chartix Terminal — workspace de gráficos no navegador.
- * Referências de superfície: TradingView, Vela (LuxAlgo).
+ * Referências de superfície: terminais web de análise (Vela/LuxAlgo, OpenMarket).
  * Toda a lógica roda no cliente; a única fonte externa é a API pública da Binance.
  */
 import {

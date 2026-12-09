@@ -72,6 +72,14 @@ function bind() {
     applyEma();
   });
 
+  let rsiOn = false;
+  document.getElementById("m-rsi")?.addEventListener("click", (ev) => {
+    const b = ev.currentTarget as HTMLButtonElement;
+    rsiOn = !rsiOn;
+    b.setAttribute("aria-pressed", String(rsiOn));
+    engine?.setRsi(rsiOn);
+  });
+
   document.getElementById("m-reset")?.addEventListener("click", () => engine?.reset());
 }
 
