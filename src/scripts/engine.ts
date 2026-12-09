@@ -13,6 +13,19 @@ export interface EngineOptions {
   text?: string;
   accent?: string;
   volume?: boolean;
+  bg?: string;
+  gridV?: boolean;
+  gridH?: boolean;
+  crosshair?: boolean;
+  body?: boolean;
+  border?: boolean;
+  wick?: boolean;
+  colorPrev?: boolean;
+  log?: boolean;
+  precision?: number;
+  marginTop?: number;
+  marginBottom?: number;
+  watermark?: string;
 }
 
 interface EmaSerie {
@@ -40,6 +53,8 @@ export class ChartEngine {
   readonly drawings = new Drawings();
   private rsiOn = false;
   private limite: number | null = null;
+  private emaPeriodos: number[] = [20, 50];
+  private rsiPeriodo = 14;
   private rsiVals: (number | null)[] = [];
 
   constructor(canvas: HTMLCanvasElement, options: EngineOptions = {}) {
@@ -54,6 +69,19 @@ export class ChartEngine {
       text: options.text ?? "#94a3b8",
       accent: options.accent ?? "#2962ff",
       volume: options.volume ?? true,
+      bg: options.bg ?? "transparent",
+      gridV: options.gridV ?? true,
+      gridH: options.gridH ?? true,
+      crosshair: options.crosshair ?? true,
+      body: options.body ?? true,
+      border: options.border ?? true,
+      wick: options.wick ?? true,
+      colorPrev: options.colorPrev ?? false,
+      log: options.log ?? false,
+      precision: options.precision ?? 2,
+      marginTop: options.marginTop ?? 10,
+      marginBottom: options.marginBottom ?? 24,
+      watermark: options.watermark ?? "",
     };
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(canvas);
@@ -72,7 +100,38 @@ export class ChartEngine {
   setEma(periods: { period: number; color: string }[]) {
     const closes = this.data.map((c) => c.close);
     this.emas = periods.map(({ period, color }) => ({ period, color, values: ema(closes, period) }));
+    this.emaPeriodos = periods.map((p) => p.period);
     this.draw();
+  }
+
+  /** troca os períodos das médias mantendo as cores */
+  setEmaPeriodos(periodos: number[]) {
+    const cores = ["#2962ff", "#f5b942", "#a78bfa", "#10b981"];
+    this.setEma(periodos.map((period, i) => ({ period, color: cores[i % cores.length] })));
+  }
+
+  setRsiPeriodo(n: number) {
+    this.rsiPeriodo = Math.max(2, Math.min(200, Math.round(n)));
+    if (this.rsiOn) this.rsiVals = rsi(this.data.map((c) => c.close), this.rsiPeriodo);
+    this.draw();
+  }
+
+  setOptions(o: Partial<EngineOptions>) {
+    this.opt = { ...this.opt, ...o } as Required<EngineOptions>;
+    this.draw();
+  }
+
+  /** aparência do gráfico */
+  setChartOptions(o: { up?: string; down?: string; grid?: string; volume?: boolean }) {
+    if (o.up) this.opt.up = o.up;
+    if (o.down) this.opt.down = o.down;
+    if (o.grid) this.opt.grid = o.grid;
+    if (typeof o.volume === "boolean") this.opt.volume = o.volume;
+    this.draw();
+  }
+
+  get opcoes() {
+    return { ...this.opt, emaPeriodos: [...this.emaPeriodos], rsiPeriodo: this.rsiPeriodo, magnet: this.drawings.magnet };
   }
 
   /** replay: mostra somente até o índice n (null = ao vivo) */
@@ -124,7 +183,7 @@ export class ChartEngine {
 
   setRsi(on: boolean) {
     this.rsiOn = on;
-    this.rsiVals = on ? rsi(this.data.map((c) => c.close), 14) : [];
+    this.rsiVals = on ? rsi(this.data.map((c) => c.close), this.rsiPeriodo) : [];
     this.draw();
   }
 
@@ -167,7 +226,7 @@ export class ChartEngine {
       if (c.low < min) min = c.low;
       if (c.high > max) max = c.high;
     }
-    const padv = (max - min) * 0.08 || max * 0.01 || 1;
+    const padv = (max - min) * 0.06 || max * 0.01 || 1;
     return { min: min - padv, max: max + padv };
   }
 
@@ -177,8 +236,17 @@ export class ChartEngine {
   }
 
   private yOf(price: number, r: { min: number; max: number }): number {
-    const t = (price - r.min) / (r.max - r.min || 1);
-    return this.priceH - t * this.priceH;
+    let t: number;
+    if (this.opt.log && r.min > 0 && price > 0) {
+      const lo = Math.log(r.min);
+      const hi = Math.log(r.max);
+      t = (Math.log(price) - lo) / (hi - lo || 1);
+    } else {
+      t = (price - r.min) / (r.max - r.min || 1);
+    }
+    const topo = (this.opt.marginTop / 100) * this.priceH;
+    const base = this.priceH - (this.opt.marginBottom / 100) * this.priceH;
+    return base - t * (base - topo);
   }
 
   /* ---------------- desenho ---------------- */
@@ -196,6 +264,10 @@ export class ChartEngine {
   private draw() {
     const { ctx } = this;
     ctx.clearRect(0, 0, this.width, this.height);
+    if (this.opt.bg && this.opt.bg !== "transparent") {
+      ctx.fillStyle = this.opt.bg;
+      ctx.fillRect(0, 0, this.width, this.height);
+    }
     if (!this.data.length) {
       ctx.fillStyle = this.opt.text;
       ctx.font = "13px ui-monospace, monospace";
@@ -215,12 +287,27 @@ export class ChartEngine {
     ctx.textAlign = "left";
     for (let i = 0; i <= 4; i++) {
       const y = this.priceH * (i / 4);
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(this.plotW, y);
-      ctx.stroke();
-      const price = r.max - ((r.max - r.min) * i) / 4;
-      ctx.fillText(price.toFixed(price >= 100 ? 2 : 4), this.plotW + 6, y + 4);
+      if (this.opt.gridH) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(this.plotW, y);
+        ctx.stroke();
+      }
+      const preco = this.opt.log
+        ? Math.exp(Math.log(r.max) + ((Math.log(r.min) - Math.log(r.max)) * i) / 4)
+        : r.max - ((r.max - r.min) * i) / 4;
+      ctx.fillText(preco.toFixed(this.opt.precision), this.plotW + 6, y + 4);
+    }
+
+    if (this.opt.gridV) {
+      const passoV = Math.max(1, Math.floor(this.bars / 6));
+      for (let i = 0; i < vis.length; i += passoV) {
+        const xv = this.xOf(i);
+        ctx.beginPath();
+        ctx.moveTo(xv, 0);
+        ctx.lineTo(xv, this.plotH);
+        ctx.stroke();
+      }
     }
 
     // volume
@@ -289,16 +376,24 @@ export class ChartEngine {
       const yC = this.yOf(c.close, r);
       const yH = this.yOf(c.high, r);
       const yL = this.yOf(c.low, r);
-      const up = c.close >= c.open;
+      const anterior = i > 0 ? vis[i - 1].close : c.open;
+      const up = this.opt.colorPrev ? c.close >= anterior : c.close >= c.open;
       ctx.strokeStyle = up ? this.opt.up : this.opt.down;
       ctx.fillStyle = ctx.strokeStyle;
-      ctx.beginPath();
-      ctx.moveTo(x, yH);
-      ctx.lineTo(x, yL);
-      ctx.stroke();
+      if (this.opt.wick) {
+        ctx.beginPath();
+        ctx.moveTo(x, yH);
+        ctx.lineTo(x, yL);
+        ctx.stroke();
+      }
       const top = Math.min(yO, yC);
       const h = Math.max(1, Math.abs(yC - yO));
-      ctx.fillRect(x - bodyW / 2, top, bodyW, h);
+      if (this.opt.body) {
+        ctx.fillRect(x - bodyW / 2, top, bodyW, h);
+        if (this.opt.border) ctx.strokeRect(x - bodyW / 2, top, bodyW, h);
+      } else if (this.opt.border) {
+        ctx.strokeRect(x - bodyW / 2, top, bodyW, h);
+      }
     }
 
     // médias
@@ -348,11 +443,23 @@ export class ChartEngine {
     }
     ctx.textAlign = "left";
 
+    // marca d'água
+    if (this.opt.watermark) {
+      ctx.save();
+      ctx.globalAlpha = 0.07;
+      ctx.fillStyle = "#e2e8f0";
+      ctx.font = `700 ${Math.round(this.width / 14)}px ui-monospace, monospace`;
+      ctx.textAlign = "center";
+      ctx.fillText(this.opt.watermark, this.plotW / 2, this.priceH / 2);
+      ctx.restore();
+      ctx.textAlign = "left";
+    }
+
     // desenhos do usuário
     this.drawings.render(ctx, this.geo());
 
     // crosshair + OHLC
-    if (this.mouse && this.mouse.x < this.plotW) {
+    if (this.opt.crosshair && this.mouse && this.mouse.x < this.plotW) {
       const { x, y } = this.mouse;
       ctx.strokeStyle = "rgba(148,163,184,0.45)";
       ctx.beginPath();

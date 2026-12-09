@@ -30,6 +30,13 @@ export interface Pt {
   p: number;
 }
 
+export interface Estilo {
+  cor: string;
+  largura: number;
+  tracejado: number[];
+  opacidade: number;
+}
+
 export interface Shape {
   id: number;
   tool: Exclude<Tool, "none">;
@@ -38,6 +45,7 @@ export interface Shape {
   text?: string;
   locked?: boolean;
   hidden?: boolean;
+  estilo?: Estilo;
 }
 
 export interface Geo {
@@ -68,6 +76,7 @@ export class Drawings {
   color = "#2962ff";
   selected: number | null = null;
   magnet = true;
+  estilo: Estilo = { cor: "#2962ff", largura: 1.5, tracejado: [], opacidade: 1 };
   private pending: Pt[] = [];
   private undoStack: Shape[][] = [];
   onChange?: () => void;
@@ -149,7 +158,7 @@ export class Drawings {
   private commit(s: Omit<Shape, "id" | "color">) {
     this.undoStack.push(this.snapshot());
     if (this.undoStack.length > 60) this.undoStack.shift();
-    this.shapes.push({ id: seq++, color: this.color, ...s });
+    this.shapes.push({ id: seq++, color: this.estilo.cor, estilo: { ...this.estilo }, ...s });
     this.onChange?.();
   }
 
@@ -181,6 +190,19 @@ export class Drawings {
     if (!s) return;
     s.hidden = !s.hidden;
     this.onChange?.();
+  }
+
+  aplicarEstilo(novo: Partial<Estilo>, noSelecionado: boolean) {
+    this.estilo = { ...this.estilo, ...novo };
+    if (noSelecionado && this.selected !== null) {
+      const alvo = this.shapes.find((x) => x.id === this.selected);
+      if (alvo) {
+        this.undoStack.push(this.snapshot());
+        alvo.estilo = { ...(alvo.estilo ?? this.estilo), ...novo };
+        alvo.color = alvo.estilo.cor;
+        this.onChange?.();
+      }
+    }
   }
 
   clear() {
@@ -274,11 +296,14 @@ export class Drawings {
   }
 
   private renderShape(ctx: CanvasRenderingContext2D, s: Shape, g: Geo, sel: boolean) {
-    const cor = s.color;
+    const est = s.estilo ?? { cor: s.color, largura: 1.5, tracejado: [], opacidade: 1 };
+    const cor = est.cor;
     ctx.save();
     ctx.strokeStyle = cor;
     ctx.fillStyle = cor;
-    ctx.lineWidth = sel ? 2.4 : 1.5;
+    ctx.lineWidth = sel ? est.largura + 0.9 : est.largura;
+    ctx.globalAlpha = est.opacidade;
+    ctx.setLineDash(est.tracejado);
 
     const p0 = s.pts[0];
     const y0 = g.yOfPrice(p0.p);

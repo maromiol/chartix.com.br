@@ -68,7 +68,7 @@ async function load() {
     candles = await fetchCandles(symbol, tf as never, 500);
     engine.setData(candles);
     engine.loadDrawings(await carregarDesenhos());
-    applyEma();
+    aplicarConfig();
     engine.reset();
     const t = await fetchTicker(symbol);
     if (priceEl) priceEl.textContent = `US$ ${fmtPrice(t.last)}`;
@@ -238,38 +238,42 @@ function emaLocal(vals: number[], n: number): (number | null)[] {
 
 function rodarBacktest() {
   const box = document.getElementById("m-bt-body");
-  const panel = document.getElementById("m-bt-panel");
-  if (!box || !panel) return;
-  panel.hidden = false;
+  const painel = document.getElementById("m-bt-panel");
+  if (!box || !painel) return;
+  painel.hidden = false;
   if (candles.length < 60) {
     box.textContent = "Poucos candles para testar.";
     return;
   }
 
+  const cfg = coletarConfig();
+  const rapida = Number(cfg.btRapida || 20);
+  const lenta = Number(cfg.btLenta || 50);
+  const capitalInicial = Number(cfg.btCapital || 10000);
+  const custo = (Number(cfg.btCusto || 0) + Number(cfg.btSlippage || 0)) / 100;
+
   const closes = candles.map((c) => c.close);
-  const e20 = emaLocal(closes, 20);
-  const e50 = emaLocal(closes, 50);
+  const eR = emaLocal(closes, rapida);
+  const eL = emaLocal(closes, lenta);
 
   let dentro = false;
   let entrada = 0;
-  let capital = 1;
-  let pico = 1;
+  let capital = capitalInicial;
+  let pico = capital;
   let maxDD = 0;
   const trades: { entrada: number; saida: number; ret: number }[] = [];
 
   for (let i = 1; i < candles.length; i++) {
-    const a20 = e20[i];
-    const a50 = e50[i];
-    const b20 = e20[i - 1];
-    const b50 = e50[i - 1];
-    if (a20 === null || a50 === null || b20 === null || b50 === null) continue;
+    const ar = eR[i], al = eL[i], br = eR[i - 1], bl = eL[i - 1];
+    if (ar === null || al === null || br === null || bl === null) continue;
 
-    if (!dentro && b20 <= b50 && a20 > a50) {
+    if (!dentro && br <= bl && ar > al) {
       dentro = true;
-      entrada = closes[i];
-    } else if (dentro && b20 >= b50 && a20 < a50) {
-      const ret = closes[i] / entrada - 1;
-      trades.push({ entrada, saida: closes[i], ret });
+      entrada = closes[i] * (1 + custo);
+    } else if (dentro && br >= bl && ar < al) {
+      const saida = closes[i] * (1 - custo);
+      const ret = saida / entrada - 1;
+      trades.push({ entrada, saida, ret });
       capital *= 1 + ret;
       pico = Math.max(pico, capital);
       maxDD = Math.min(maxDD, capital / pico - 1);
@@ -283,24 +287,162 @@ function rodarBacktest() {
   const somaPerda = Math.abs(perdas.reduce((a, t) => a + t.ret, 0));
   const pf = somaPerda ? somaGanho / somaPerda : somaGanho > 0 ? Infinity : 0;
   const wr = trades.length ? (ganhos.length / trades.length) * 100 : 0;
+  const moeda = (v: number) => v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
   box.innerHTML = `
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px">
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px">
       <div><b>${trades.length}</b><br>operações</div>
       <div><b>${wr.toFixed(1)}%</b><br>acertos</div>
-      <div><b>${((capital - 1) * 100).toFixed(2)}%</b><br>retorno (EMA 20/50)</div>
+      <div><b>${moeda(capital)}</b><br>capital final</div>
+      <div><b>${(((capital / capitalInicial) - 1) * 100).toFixed(2)}%</b><br>retorno</div>
       <div><b>${(maxDD * 100).toFixed(2)}%</b><br>drawdown máx.</div>
       <div><b>${Number.isFinite(pf) ? pf.toFixed(2) : "∞"}</b><br>profit factor</div>
     </div>
-    <div style="margin-top:8px">Estratégia: compra no cruzamento EMA 20 acima da EMA 50; venda no cruzamento oposto. Custo e slippage não incluídos.</div>`;
+    <div style="margin-top:8px">EMA ${rapida}/${lenta} · custo ${Number(cfg.btCusto).toFixed(2)}% + slippage ${Number(cfg.btSlippage).toFixed(2)}% por lado · capital inicial ${moeda(capitalInicial)}</div>`;
 }
 
+
+/* ---------------- configurações ---------------- */
+const CFG_KEY = "config:grafico";
+
+function campo(id: string) {
+  return document.getElementById(id) as HTMLInputElement | HTMLSelectElement | null;
+}
+
+function lerConfig(): Record<string, string | number | boolean> {
+  try {
+    return JSON.parse(localStorage.getItem(CFG_KEY) || "{}") as Record<string, string | number | boolean>;
+  } catch {
+    return {};
+  }
+}
+
+function coletarConfig(): Record<string, string | number | boolean> {
+  const v = (id: string) => campo(id)?.value ?? "";
+  const c = (id: string) => Boolean((campo(id) as HTMLInputElement | null)?.checked);
+  return {
+    up: v("cfg-up"), down: v("cfg-down"), colorPrev: c("cfg-colorprev"),
+    body: c("cfg-corpo"), border: c("cfg-borda"), wick: c("cfg-pavio"),
+    bg: v("cfg-bg"), gridH: c("cfg-gradeh"), gridV: c("cfg-gradev"),
+    crosshair: c("cfg-cross"), volume: c("cfg-volume"), log: c("cfg-log"),
+    watermark: v("cfg-marca"), precision: Number(v("cfg-precisao") || 2),
+    marginTop: Number(v("cfg-mtop") || 10), marginBottom: Number(v("cfg-mbot") || 24),
+    ema1: Number(v("cfg-ema1") || 20), ema2: Number(v("cfg-ema2") || 50), rsi: Number(v("cfg-rsi") || 14),
+    cor: v("cfg-cor"), largura: Number(v("cfg-largura") || 2), traco: v("cfg-traco"),
+    opacidade: Number(v("cfg-opacidade") || 1), alvo: v("cfg-alvo"), magnet: c("cfg-magnet"),
+    btRapida: Number(v("bt-rapida") || 20), btLenta: Number(v("bt-lenta") || 50),
+    btCapital: Number(v("bt-capital") || 10000), btCusto: Number(v("bt-custo") || 0.05),
+    btSlippage: Number(v("bt-slippage") || 0.02),
+  };
+}
+
+let salvarTimer = 0;
+function gravarConfig() {
+  const cfg = coletarConfig();
+  try {
+    localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
+  } catch {
+    /* modo privado */
+  }
+  clearTimeout(salvarTimer);
+  salvarTimer = window.setTimeout(() => {
+    void fetch("/api/state", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ chave: CFG_KEY, valor: JSON.stringify(cfg) }),
+    }).catch(() => {});
+  }, 600);
+}
+
+function aplicarNoMotor() {
+  if (!engine) return;
+  const c = coletarConfig();
+  engine.setOptions({
+    up: String(c.up), down: String(c.down), colorPrev: Boolean(c.colorPrev),
+    body: Boolean(c.body), border: Boolean(c.border), wick: Boolean(c.wick),
+    bg: String(c.bg), gridH: Boolean(c.gridH), gridV: Boolean(c.gridV),
+    crosshair: Boolean(c.crosshair), volume: Boolean(c.volume), log: Boolean(c.log),
+    watermark: String(c.watermark || ""), precision: Number(c.precision),
+    marginTop: Number(c.marginTop), marginBottom: Number(c.marginBottom),
+  });
+  const traco = String(c.traco ?? "0");
+  engine.drawings.aplicarEstilo(
+    {
+      cor: String(c.cor ?? "#2962ff"),
+      largura: Number(c.largura ?? 2),
+      tracejado: traco === "0" ? [] : traco.split(",").map(Number),
+      opacidade: Number(c.opacidade ?? 1),
+    },
+    c.alvo === "selecionado",
+  );
+  engine.drawings.magnet = Boolean(c.magnet);
+  engine.setEmaPeriodos([Number(c.ema1 ?? 20), Number(c.ema2 ?? 50)]);
+  engine.setRsiPeriodo(Number(c.rsi ?? 14));
+  engine.drawings.onChange?.();
+}
+
+function aplicarConfig() {
+  const cfg = lerConfig();
+  const set = (id: string, v: unknown) => {
+    const el = campo(id);
+    if (!el || v === undefined || v === null) return;
+    if (el instanceof HTMLInputElement && el.type === "checkbox") el.checked = Boolean(v);
+    else el.value = String(v);
+  };
+  const pares: [string, string][] = [
+    ["cfg-up", "up"], ["cfg-down", "down"], ["cfg-colorprev", "colorPrev"],
+    ["cfg-corpo", "body"], ["cfg-borda", "border"], ["cfg-pavio", "wick"],
+    ["cfg-bg", "bg"], ["cfg-gradeh", "gridH"], ["cfg-gradev", "gridV"],
+    ["cfg-cross", "crosshair"], ["cfg-volume", "volume"], ["cfg-log", "log"],
+    ["cfg-marca", "watermark"], ["cfg-precisao", "precision"],
+    ["cfg-mtop", "marginTop"], ["cfg-mbot", "marginBottom"],
+    ["cfg-ema1", "ema1"], ["cfg-ema2", "ema2"], ["cfg-rsi", "rsi"],
+    ["cfg-cor", "cor"], ["cfg-largura", "largura"], ["cfg-traco", "traco"],
+    ["cfg-opacidade", "opacidade"], ["cfg-alvo", "alvo"], ["cfg-magnet", "magnet"],
+    ["bt-rapida", "btRapida"], ["bt-lenta", "btLenta"], ["bt-capital", "btCapital"],
+    ["bt-custo", "btCusto"], ["bt-slippage", "btSlippage"],
+  ];
+  for (const [id, chave] of pares) set(id, cfg[chave]);
+  aplicarNoMotor();
+}
+
+function ligarConfig() {
+  document.getElementById("m-config")?.addEventListener("click", () => {
+    const painel = document.getElementById("m-config-panel");
+    if (painel) painel.hidden = !painel.hidden;
+  });
+
+  document.querySelectorAll<HTMLButtonElement>(".cfg-tab").forEach((aba) => {
+    aba.addEventListener("click", () => {
+      const alvo = aba.dataset.cfg!;
+      document.querySelectorAll<HTMLButtonElement>(".cfg-tab").forEach((b) => b.setAttribute("aria-pressed", String(b === aba)));
+      document.querySelectorAll<HTMLElement>(".cfg-body").forEach((painel) => {
+        painel.hidden = painel.dataset.pane !== alvo;
+      });
+    });
+  });
+
+  document.querySelectorAll("#m-config-panel input, #m-config-panel select").forEach((el) => {
+    el.addEventListener("input", () => {
+      aplicarNoMotor();
+      gravarConfig();
+    });
+  });
+
+  document.getElementById("bt-rodar")?.addEventListener("click", () => {
+    gravarConfig();
+    rodarBacktest();
+  });
+}
 
 if (canvas) {
   engine = new ChartEngine(canvas, { volume: true });
   engine.drawings.onChange = () => {
     salvarDesenhos(engine!.drawings.serialize());
   };
+  (window as unknown as { __chartix: ChartEngine }).__chartix = engine;
   bind();
+  ligarConfig();
+  aplicarConfig();
   load();
 }

@@ -56,12 +56,71 @@
         <button class="m-btn" id="m-ema" aria-pressed="true">EMA 20/50</button>
         <button class="m-btn" id="m-rsi" aria-pressed="false">RSI 14</button>
         <button class="m-btn" id="m-reset">Ajustar</button>
+        <button class="m-btn" id="m-config">⚙ Config</button>
       </div>
       <span class="motor-status" id="m-status">carregando…</span>
     </div>
     <div class="motor-canvas">
       <canvas id="canvas"></canvas>
     </div>
+    <div class="motor-config" id="m-config-panel" hidden>
+      <div class="cfg-tabs" role="tablist">
+        <button class="cfg-tab" data-cfg="grafico" aria-pressed="true">Gráfico</button>
+        <button class="cfg-tab" data-cfg="indicadores" aria-pressed="false">Indicadores</button>
+        <button class="cfg-tab" data-cfg="backtest" aria-pressed="false">Backtest</button>
+        <button class="cfg-tab" data-cfg="desenho" aria-pressed="false">Desenho</button>
+      </div>
+
+      <div class="cfg-body" data-pane="grafico">
+        <label>Alta <input type="color" id="cfg-up" value="#10b981"></label>
+        <label>Baixa <input type="color" id="cfg-down" value="#ef4444"></label>
+        <label><input type="checkbox" id="cfg-colorprev"> Cor pela vela anterior</label>
+        <label><input type="checkbox" id="cfg-corpo" checked> Corpo</label>
+        <label><input type="checkbox" id="cfg-borda" checked> Borda</label>
+        <label><input type="checkbox" id="cfg-pavio" checked> Pavio</label>
+        <label>Fundo <input type="color" id="cfg-bg" value="#090b11"></label>
+        <label><input type="checkbox" id="cfg-gradeh" checked> Grade horizontal</label>
+        <label><input type="checkbox" id="cfg-gradev" checked> Grade vertical</label>
+        <label><input type="checkbox" id="cfg-cross" checked> Crosshair</label>
+        <label><input type="checkbox" id="cfg-volume" checked> Volume</label>
+        <label><input type="checkbox" id="cfg-log"> Escala logarítmica</label>
+        <label>Marca d'água <input type="text" id="cfg-marca" placeholder="BTCUSDT" maxlength="12"></label>
+        <label>Precisão <select id="cfg-precisao"><option>2</option><option>4</option><option>6</option></select></label>
+        <label>Margem topo % <input type="number" id="cfg-mtop" value="10" min="0" max="40"></label>
+        <label>Margem base % <input type="number" id="cfg-mbot" value="24" min="0" max="40"></label>
+      </div>
+
+      <div class="cfg-body" data-pane="indicadores" hidden>
+        <label>EMA 1 <input type="number" id="cfg-ema1" value="20" min="2" max="400"></label>
+        <label>EMA 2 <input type="number" id="cfg-ema2" value="50" min="3" max="400"></label>
+        <label>RSI período <input type="number" id="cfg-rsi" value="14" min="2" max="100"></label>
+      </div>
+
+      <div class="cfg-body" data-pane="backtest" hidden>
+        <label>EMA rápida <input type="number" id="bt-rapida" value="20" min="2" max="200"></label>
+        <label>EMA lenta <input type="number" id="bt-lenta" value="50" min="3" max="400"></label>
+        <label>Capital <input type="number" id="bt-capital" value="10000" min="100" step="100"></label>
+        <label>Custo % por lado <input type="number" id="bt-custo" value="0.05" min="0" max="2" step="0.01"></label>
+        <label>Slippage % <input type="number" id="bt-slippage" value="0.02" min="0" max="2" step="0.01"></label>
+        <button class="m-btn" id="bt-rodar">Rodar backtest</button>
+      </div>
+
+      <div class="cfg-body" data-pane="desenho" hidden>
+        <label>Cor <input type="color" id="cfg-cor" value="#2962ff"></label>
+        <label>Espessura
+          <select id="cfg-largura"><option>1</option><option>1.5</option><option selected>2</option><option>3</option><option>4</option></select>
+        </label>
+        <label>Traço
+          <select id="cfg-traco"><option value="0">Sólido</option><option value="6,4">Tracejado</option><option value="2,3">Pontilhado</option></select>
+        </label>
+        <label>Opacidade <input type="range" id="cfg-opacidade" min="0.2" max="1" step="0.1" value="1"></label>
+        <label>Aplicar em
+          <select id="cfg-alvo"><option value="novos">Novos desenhos</option><option value="selecionado">Selecionado</option></select>
+        </label>
+        <label><input type="checkbox" id="cfg-magnet" checked> Ímã no preço</label>
+      </div>
+    </div>
+
     <div class="motor-replay" id="m-replay-bar" hidden>
       <label for="m-data">Início</label>
       <input type="datetime-local" id="m-data" />
@@ -165,6 +224,39 @@
     display: block;
     cursor: crosshair;
   }
+  .cfg-tabs { display: flex; gap: 4px; margin-bottom: 10px; }
+  .cfg-tab {
+    height: 28px; padding: 0 10px; border-radius: 6px; border: 1px solid transparent;
+    background: transparent; color: var(--text-dim); font-family: var(--mono); font-size: 0.72rem; cursor: pointer;
+  }
+  .cfg-tab[aria-pressed="true"] { background: var(--accent-soft); border-color: rgba(41,98,255,.45); color: #cdd8f2; }
+  .cfg-body { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px 16px; }
+  .cfg-body[hidden] { display: none; }
+  .cfg-body label { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .cfg-body input[type="number"], .cfg-body input[type="text"], .cfg-body select {
+    width: 104px; height: 26px; background: #0d111a; border: 1px solid var(--border);
+    border-radius: 6px; color: var(--text); font-family: var(--mono); font-size: 0.72rem; padding: 0 6px;
+  }
+  .motor-config {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 14px;
+    padding: 12px;
+    border-top: 1px solid var(--border);
+    background: rgba(18, 22, 33, 0.9);
+    font-family: var(--mono);
+    font-size: 0.74rem;
+    color: var(--text-dim);
+  }
+  .cfg-col { display: flex; flex-direction: column; gap: 6px; }
+  .cfg-col b { color: var(--text); font-size: 0.78rem; margin-bottom: 2px; }
+  .cfg-col label { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .cfg-col input[type="number"], .cfg-col select {
+    width: 96px; height: 28px; background: #0d111a; border: 1px solid var(--border);
+    border-radius: 6px; color: var(--text); font-family: var(--mono); font-size: 0.74rem; padding: 0 6px;
+  }
+  .cfg-col input[type="color"] { width: 44px; height: 26px; background: transparent; border: 1px solid var(--border); border-radius: 5px; }
+
   .motor-replay {
     display: flex;
     align-items: center;
