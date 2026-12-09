@@ -1,5 +1,6 @@
 import { fetchCandles, fetchTicker, fmtPrice, type Candle } from "./market";
 import { ChartEngine } from "./engine";
+import type { Tool } from "./drawings";
 
 const canvas = document.getElementById("canvas") as HTMLCanvasElement | null;
 const status = document.getElementById("m-status");
@@ -10,6 +11,10 @@ let symbol = "BTCUSDT";
 let tf = "1h";
 let emaOn = true;
 let candles: Candle[] = [];
+
+function chaveDesenho() {
+  return `chartix.drawings.v1:${symbol}:${tf}`;
+}
 
 function setStatus(t: string) {
   if (status) status.textContent = t;
@@ -33,6 +38,7 @@ async function load() {
   try {
     candles = await fetchCandles(symbol, tf as never, 500);
     engine.setData(candles);
+    engine.loadDrawings(localStorage.getItem(chaveDesenho()));
     applyEma();
     engine.reset();
     const t = await fetchTicker(symbol);
@@ -72,6 +78,31 @@ function bind() {
     applyEma();
   });
 
+  const toolSel = document.getElementById("m-tool") as HTMLSelectElement | null;
+  toolSel?.addEventListener("change", () => engine?.setTool(toolSel.value as Tool));
+
+  document.getElementById("m-undo")?.addEventListener("click", () => engine?.undoDrawing());
+  document.getElementById("m-clear")?.addEventListener("click", () => {
+    engine?.clearDrawings();
+    if (engine) localStorage.setItem(chaveDesenho(), engine.drawings.serialize());
+  });
+
+  document.addEventListener("keydown", (ev) => {
+    const alvo = ev.target as HTMLElement;
+    if (alvo && /INPUT|TEXTAREA|SELECT/.test(alvo.tagName)) return;
+    if (ev.key === "Escape") {
+      engine?.setTool("none");
+      if (toolSel) toolSel.value = "none";
+    }
+    if (ev.key === "Delete" || ev.key === "Backspace") {
+      engine?.removeSelectedDrawing();
+    }
+    if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "z") {
+      ev.preventDefault();
+      engine?.undoDrawing();
+    }
+  });
+
   let rsiOn = false;
   document.getElementById("m-rsi")?.addEventListener("click", (ev) => {
     const b = ev.currentTarget as HTMLButtonElement;
@@ -85,6 +116,13 @@ function bind() {
 
 if (canvas) {
   engine = new ChartEngine(canvas, { volume: true });
+  engine.drawings.onChange = () => {
+    try {
+      localStorage.setItem(chaveDesenho(), engine!.drawings.serialize());
+    } catch {
+      /* modo privado: segue sem persistir */
+    }
+  };
   bind();
   load();
 }

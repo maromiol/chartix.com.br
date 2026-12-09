@@ -4,6 +4,7 @@
  * crosshair e faixa de preço; responde a zoom, pan e toque.
  */
 import type { Candle } from "./market";
+import { Drawings, type Tool } from "./drawings";
 
 export interface EngineOptions {
   up?: string;
@@ -36,6 +37,7 @@ export class ChartEngine {
   private dragOffset = 0;
   private opt: Required<EngineOptions>;
   private ro: ResizeObserver;
+  readonly drawings = new Drawings();
   private rsiOn = false;
   private rsiVals: (number | null)[] = [];
 
@@ -69,6 +71,32 @@ export class ChartEngine {
   setEma(periods: { period: number; color: string }[]) {
     const closes = this.data.map((c) => c.close);
     this.emas = periods.map(({ period, color }) => ({ period, color, values: ema(closes, period) }));
+    this.draw();
+  }
+
+  setTool(t: Tool) {
+    this.drawings.setTool(t);
+    this.canvas.style.cursor = t === "none" ? "crosshair" : "cell";
+    this.draw();
+  }
+
+  clearDrawings() {
+    this.drawings.clear();
+    this.draw();
+  }
+
+  undoDrawing() {
+    this.drawings.undo();
+    this.draw();
+  }
+
+  removeSelectedDrawing() {
+    this.drawings.removeSelected();
+    this.draw();
+  }
+
+  loadDrawings(raw: string | null) {
+    this.drawings.load(raw);
     this.draw();
   }
 
@@ -297,6 +325,9 @@ export class ChartEngine {
     }
     ctx.textAlign = "left";
 
+    // desenhos do usuário
+    this.drawings.render(ctx, this.geo());
+
     // crosshair + OHLC
     if (this.mouse && this.mouse.x < this.plotW) {
       const { x, y } = this.mouse;
@@ -325,12 +356,62 @@ export class ChartEngine {
     }
   }
 
+  /* ---------------- coordenadas do desenho ---------------- */
+  private idxOfTime(t: number): number {
+    let lo = 0;
+    let hi = this.data.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (this.data[mid].time < t) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  }
+
+  private geo() {
+    const r = this.priceRange();
+    const cw = this.plotW / Math.max(1, this.bars);
+    return {
+      width: this.width,
+      plotW: this.plotW,
+      plotH: this.plotH,
+      xOfTime: (t: number) => {
+        const i = this.idxOfTime(t) - this.offset;
+        if (i < 0 || i >= this.bars) return null;
+        return this.xOf(i);
+      },
+      yOfPrice: (price: number) => this.yOf(price, r),
+      priceOfY: (y: number) => r.max - ((r.max - r.min) * y) / this.priceH,
+      timeAtX: (x: number) => {
+        const i = Math.min(this.bars - 1, Math.max(0, Math.floor(x / cw)));
+        return this.data[Math.min(this.data.length - 1, this.offset + i)]?.time ?? 0;
+      },
+    };
+  }
+
   /* ---------------- interação ---------------- */
   private bind() {
     const c = this.canvas;
     c.style.touchAction = "none";
 
     c.onpointerdown = (ev) => {
+      const rect = c.getBoundingClientRect();
+      const x = ev.clientX - rect.left;
+      const y = ev.clientY - rect.top;
+      if (this.drawings.tool !== "none") {
+        this.drawings.click(x, y, this.geo());
+        this.draw();
+        return;
+      }
+      // sem ferramenta: seleciona desenho ou inicia pan
+      this.drawings.click(x, y, this.geo());
+      if (this.drawings.selected !== null) {
+        this.dragging = true;
+        this.dragX = ev.clientX;
+        this.dragOffset = this.offset;
+        c.setPointerCapture(ev.pointerId);
+        return;
+      }
       this.dragging = true;
       this.dragX = ev.clientX;
       this.dragOffset = this.offset;
@@ -339,16 +420,30 @@ export class ChartEngine {
 
     c.onpointermove = (ev) => {
       const rect = c.getBoundingClientRect();
-      this.mouse = { x: ev.clientX - rect.left, y: ev.clientY - rect.top };
+      const x = ev.clientX - rect.left;
+      const y = ev.clientY - rect.top;
+      this.mouse = { x, y };
+
+      if (this.drawings.tool === "brush" && ev.buttons === 1) {
+        this.drawings.addBrushPoint(x, y, this.geo());
+        this.draw();
+        return;
+      }
+
       if (this.dragging) {
-        const cw = this.plotW / Math.max(1, this.bars);
-        const delta = Math.round((this.dragX - ev.clientX) / cw);
-        this.offset = clamp(this.dragOffset + delta, 0, Math.max(0, this.data.length - this.bars));
+        if (this.drawings.selected !== null && this.drawings.tool === "none") {
+          this.drawings.moveSelected(ev.movementX, ev.movementY, this.geo());
+        } else {
+          const cw = this.plotW / Math.max(1, this.bars);
+          const delta = Math.round((this.dragX - ev.clientX) / cw);
+          this.offset = clamp(this.dragOffset + delta, 0, Math.max(0, this.data.length - this.bars));
+        }
       }
       this.draw();
     };
 
     c.onpointerup = (ev) => {
+      if (this.drawings.tool === "brush") this.drawings.finishBrush();
       this.dragging = false;
       try { c.releasePointerCapture(ev.pointerId); } catch { /* já liberado */ }
     };

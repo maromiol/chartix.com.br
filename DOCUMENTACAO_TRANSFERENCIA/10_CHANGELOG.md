@@ -73,6 +73,15 @@ Formato: o que mudou, por que, e como foi verificado.
 - Domínio próprio pendente: a zona `chartix.com.br` está em `pending` porque o Registro.br ainda aponta para `a.auto.dns.br`/`b.auto.dns.br`; o Cloudflare atribuiu `n.ns.cloudflare.com` e `a.ns.cloudflare.com`.
 - Painel **Derivados** adicionado ao terminal (funding, próximo funding, open interest, long/short por conta, razão taker) com dados públicos de `fapi.binance.com`, medidos em execução: funding 0,0028%, OI 110,7 mil BTC, long/short 59/41, taker 1,15.
 
+
+### 19:02 · Motor próprio: camada de desenho
+- `src/scripts/drawings.ts`: registro de ferramentas, estado, seleção, arrastar, desfazer (pilha de 40), serialização.
+- Ferramentas entregues: tendência, raio, horizontal, vertical, retângulo, elipse, Fibonacci (7 níveis), extensão de Fibonacci (5 níveis), seta, texto, medição (Δ preço e %) e traço livre.
+- Interação: clique-clique para 2 pontos; seleção por proximidade; arrastar move o desenho; `Delete` apaga; `Ctrl+Z` desfaz; `Esc` volta ao cursor.
+- **Persistência por ativo e timeframe** em `localStorage` (`chartix.drawings.v1:<símbolo>:<tf>`), carregada ao trocar de gráfico.
+- Botão **Limpar** apaga o conjunto do ativo e grava o estado vazio.
+- Medido em execução: 1 desenho criado por dois cliques, mantido após recarregar, e 0 após limpar.
+
 ## Como registrar a próxima mudança
 
 1. Alterar código e rodar o ciclo de verificação de `09_TESTS.md` (build → CSS → `tsc` → navegador → overflow).

@@ -21,6 +21,25 @@ import Base from "../layouts/Base.astro";
         <button class="m-btn" data-tf="1d" aria-pressed="false">1D</button>
       </div>
       <div class="motor-group">
+        <select id="m-tool" class="m-select" aria-label="Ferramenta de desenho">
+          <option value="none">Cursor</option>
+          <option value="trend">Linha de tendência</option>
+          <option value="ray">Raio</option>
+          <option value="hline">Linha horizontal</option>
+          <option value="vline">Linha vertical</option>
+          <option value="rect">Retângulo</option>
+          <option value="ellipse">Elipse</option>
+          <option value="fib">Fibonacci</option>
+          <option value="fibext">Extensão de Fibonacci</option>
+          <option value="arrow">Seta</option>
+          <option value="text">Texto</option>
+          <option value="measure">Medição</option>
+          <option value="brush">Traço livre</option>
+        </select>
+        <button class="m-btn" id="m-undo" title="Desfazer (Ctrl+Z)">Desfazer</button>
+        <button class="m-btn" id="m-clear" title="Limpar desenhos deste ativo">Limpar</button>
+      </div>
+      <div class="motor-group">
         <button class="m-btn" id="m-ema" aria-pressed="true">EMA 20/50</button>
         <button class="m-btn" id="m-rsi" aria-pressed="false">RSI 14</button>
         <button class="m-btn" id="m-reset">Ajustar</button>
@@ -85,6 +104,16 @@ import Base from "../layouts/Base.astro";
     background: var(--accent-soft);
     border-color: rgba(41, 98, 255, 0.45);
     color: #cdd8f2;
+  }
+  .m-select {
+    height: 32px;
+    background: #0d111a;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 0.74rem;
+    padding: 0 8px;
   }
   .motor-status {
     margin-left: auto;
