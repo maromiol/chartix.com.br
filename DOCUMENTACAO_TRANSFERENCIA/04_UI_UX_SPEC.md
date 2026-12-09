@@ -107,4 +107,4 @@ Medições feitas em navegador real sobre o `dist/` (não sobre o dev server).
 
 ## 10. Capturas incluídas
 
-`capturas/desktop_home.png`, `desktop_demo.png`, `desktop_roadmap.png`, `mobile_home.png`, `mobile_demo.png`, `mobile_roadmap.png` — 1440×900 e 390×844, capturadas do build servido localmente.
+`capturas/desktop_home.png`, `desktop_demo.png`, `desktop_roadmap.png`, `desktop_chart.png`, `mobile_home.png`, `mobile_demo.png`, `mobile_roadmap.png`, `mobile_chart.png` — 1440×900 e 390×844, capturadas do build servido localmente (8 imagens).

@@ -53,7 +53,7 @@ Medido `document.documentElement.scrollWidth - innerWidth`:
 | home | 0 | 0 | — |
 | demo | 0 | 0 | — |
 | roadmap | 0 | 0 | — |
-| chart | — | — | **+104 → 0 após correção** |
+| chart | -15 | 0 | **+104 → -15 após correção** (barra rola internamente: `scrollWidth` 926 em 772 px) |
 
 **Correção:** a barra superior do terminal não quebrava; passou a ter `overflow-x: auto` com `flex: 0 0 auto` nos filhos.
 **Status:** PASSOU após correção (390 e 1440 medidos; 772 corrigido por CSS, falta remedir — ver §3).
@@ -87,7 +87,7 @@ node "E:/UI-Kits/taste-skill/skills/taste-skill/scripts/gate.mjs"
 | Teste em celular físico | emulação de 390×844 apenas |
 | E2E automatizado (Playwright) | não existe suíte |
 | Carga/estresse | sem servidor, irrelevante no modelo atual |
-| Remedição de overflow do terminal a 772 px após correção | pendente |
+| ~~Remedição de overflow do terminal a 772 px~~ | **feita:** -15 (feito em 09/12, após a captura do terminal) |
 
 ## 3. Casos de teste recomendados (a criar)
 

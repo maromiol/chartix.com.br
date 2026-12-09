@@ -63,9 +63,9 @@ Não há Playwright/Vitest. A verificação é manual e por DOM.
 **Risco:** regressão silenciosa (o defeito do CSS e o da variação só apareceram porque foram procurados).
 **Mínimo recomendado:** build + tsc + um teste de fumaça de navegador por página.
 
-### KI-12 — Overflow a 772 px não remedido
-A correção de CSS foi aplicada e o build refeito, mas a medição a 772 px não foi repetida.
-**Ação:** abrir `dist/` em 772×433 e conferir `scrollWidth - innerWidth === 0`.
+### KI-12 — Overflow a 772 px — **RESOLVIDO em 09/12**
+**Medição após a correção:** `scrollWidth - innerWidth = -15` em 772×433 (a página cabe; a barra superior tem `scrollWidth` 926 e rola dentro do próprio container).
+**Evidência:** `capturas/desktop_chart.png` e `mobile_chart.png`, mais a leitura de DOM registrada em `09_TESTS.md` (T-08).
 
 ### KI-13 — Fallback visual do replay
 Ao pausar o replay com o WebSocket em aberto, mensagens recebidas são ignoradas (correto), mas ao sair do replay o gráfico só se atualiza pela próxima mensagem — se o mercado estiver parado, o preço pode ficar defasado alguns segundos.
