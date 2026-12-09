@@ -39,6 +39,7 @@ export class ChartEngine {
   private ro: ResizeObserver;
   readonly drawings = new Drawings();
   private rsiOn = false;
+  private limite: number | null = null;
   private rsiVals: (number | null)[] = [];
 
   constructor(canvas: HTMLCanvasElement, options: EngineOptions = {}) {
@@ -72,6 +73,27 @@ export class ChartEngine {
     const closes = this.data.map((c) => c.close);
     this.emas = periods.map(({ period, color }) => ({ period, color, values: ema(closes, period) }));
     this.draw();
+  }
+
+  /** replay: mostra somente até o índice n (null = ao vivo) */
+  setReplay(n: number | null) {
+    this.limite = n === null ? null : Math.max(2, Math.min(this.data.length, n));
+    if (this.limite !== null) {
+      this.offset = Math.max(0, Math.min(this.offset, this.limite - this.bars));
+    }
+    this.draw();
+  }
+
+  get total() {
+    return this.data.length;
+  }
+
+  indiceDeTempo(t: number): number {
+    return this.idxOfTime(t);
+  }
+
+  tempoDoIndice(i: number): number {
+    return this.data[Math.max(0, Math.min(this.data.length - 1, i))]?.time ?? 0;
   }
 
   setTool(t: Tool) {
@@ -132,7 +154,8 @@ export class ChartEngine {
   private get priceH() { return this.plotH - this.volH - this.rsiH; }
 
   private visible(): Candle[] {
-    return this.data.slice(this.offset, this.offset + this.bars);
+    const fim = this.limite ?? this.data.length;
+    return this.data.slice(this.offset, Math.min(this.offset + this.bars, fim));
   }
 
   private priceRange(): { min: number; max: number } {
