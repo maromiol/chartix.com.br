@@ -1,0 +1,349 @@
+/**
+ * Chartix Engine v1 — motor de gráfico próprio, em canvas.
+ * Sem biblioteca de terceiros: desenha candles, volume, médias, eixos,
+ * crosshair e faixa de preço; responde a zoom, pan e toque.
+ */
+import type { Candle } from "./market";
+
+export interface EngineOptions {
+  up?: string;
+  down?: string;
+  grid?: string;
+  text?: string;
+  accent?: string;
+  volume?: boolean;
+}
+
+interface EmaSerie {
+  period: number;
+  color: string;
+  values: (number | null)[];
+}
+
+export class ChartEngine {
+  private canvas: HTMLCanvasElement;
+  private ctx: CanvasRenderingContext2D;
+  private data: Candle[] = [];
+  private emas: EmaSerie[] = [];
+  private offset = 0; // índice da primeira vela visível
+  private bars = 0; // velas visíveis
+  private width = 0;
+  private height = 0;
+  private dpr = 1;
+  private mouse: { x: number; y: number } | null = null;
+  private dragging = false;
+  private dragX = 0;
+  private dragOffset = 0;
+  private opt: Required<EngineOptions>;
+  private ro: ResizeObserver;
+
+  constructor(canvas: HTMLCanvasElement, options: EngineOptions = {}) {
+    this.canvas = canvas;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("canvas 2d indisponível");
+    this.ctx = ctx;
+    this.opt = {
+      up: options.up ?? "#10b981",
+      down: options.down ?? "#ef4444",
+      grid: options.grid ?? "rgba(43,51,75,0.45)",
+      text: options.text ?? "#94a3b8",
+      accent: options.accent ?? "#2962ff",
+      volume: options.volume ?? true,
+    };
+    this.ro = new ResizeObserver(() => this.resize());
+    this.ro.observe(canvas);
+    this.resize();
+    this.bind();
+  }
+
+  /* ---------------- dados ---------------- */
+  setData(data: Candle[]) {
+    this.data = data;
+    this.bars = Math.min(data.length, Math.max(40, Math.round(data.length * 0.55)));
+    this.offset = Math.max(0, data.length - this.bars);
+    this.draw();
+  }
+
+  setEma(periods: { period: number; color: string }[]) {
+    const closes = this.data.map((c) => c.close);
+    this.emas = periods.map(({ period, color }) => ({ period, color, values: ema(closes, period) }));
+    this.draw();
+  }
+
+  reset() {
+    this.bars = Math.min(this.data.length, Math.max(40, Math.round(this.data.length * 0.55)));
+    this.offset = Math.max(0, this.data.length - this.bars);
+    this.draw();
+  }
+
+  destroy() {
+    this.ro.disconnect();
+    this.canvas.onpointerdown = null;
+    this.canvas.onpointermove = null;
+    this.canvas.onpointerup = null;
+    this.canvas.onpointerleave = null;
+    this.canvas.onwheel = null;
+    this.canvas.ondblclick = null;
+  }
+
+  /* ---------------- geometria ---------------- */
+  private get padR() { return 64; }
+  private get padB() { return 22; }
+  private get plotW() { return this.width - this.padR; }
+  private get plotH() { return this.height - this.padB; }
+  private get volH() { return this.opt.volume ? Math.round(this.plotH * 0.18) : 0; }
+  private get priceH() { return this.plotH - this.volH; }
+
+  private visible(): Candle[] {
+    return this.data.slice(this.offset, this.offset + this.bars);
+  }
+
+  private priceRange(): { min: number; max: number } {
+    const vis = this.visible();
+    if (!vis.length) return { min: 0, max: 1 };
+    let min = Infinity;
+    let max = -Infinity;
+    for (const c of vis) {
+      if (c.low < min) min = c.low;
+      if (c.high > max) max = c.high;
+    }
+    const padv = (max - min) * 0.08 || max * 0.01 || 1;
+    return { min: min - padv, max: max + padv };
+  }
+
+  private xOf(i: number): number {
+    const cw = this.plotW / Math.max(1, this.bars);
+    return (i + 0.5) * cw;
+  }
+
+  private yOf(price: number, r: { min: number; max: number }): number {
+    const t = (price - r.min) / (r.max - r.min || 1);
+    return this.priceH - t * this.priceH;
+  }
+
+  /* ---------------- desenho ---------------- */
+  private resize() {
+    const rect = this.canvas.getBoundingClientRect();
+    this.dpr = Math.min(2, window.devicePixelRatio || 1);
+    this.width = Math.max(320, Math.round(rect.width));
+    this.height = Math.max(220, Math.round(rect.height));
+    this.canvas.width = Math.round(this.width * this.dpr);
+    this.canvas.height = Math.round(this.height * this.dpr);
+    this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    this.draw();
+  }
+
+  private draw() {
+    const { ctx } = this;
+    ctx.clearRect(0, 0, this.width, this.height);
+    if (!this.data.length) {
+      ctx.fillStyle = this.opt.text;
+      ctx.font = "13px ui-monospace, monospace";
+      ctx.fillText("sem dados", 16, 28);
+      return;
+    }
+
+    const r = this.priceRange();
+    const vis = this.visible();
+    const cw = this.plotW / Math.max(1, this.bars);
+
+    // grade + eixo de preço
+    ctx.strokeStyle = this.opt.grid;
+    ctx.lineWidth = 1;
+    ctx.fillStyle = this.opt.text;
+    ctx.font = "11px ui-monospace, monospace";
+    ctx.textAlign = "left";
+    for (let i = 0; i <= 4; i++) {
+      const y = this.priceH * (i / 4);
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(this.plotW, y);
+      ctx.stroke();
+      const price = r.max - ((r.max - r.min) * i) / 4;
+      ctx.fillText(price.toFixed(price >= 100 ? 2 : 4), this.plotW + 6, y + 4);
+    }
+
+    // volume
+    if (this.volH) {
+      let maxVol = 0;
+      for (const c of vis) maxVol = Math.max(maxVol, c.volume);
+      const base = this.priceH + this.volH;
+      for (let i = 0; i < vis.length; i++) {
+        const c = vis[i];
+        const h = maxVol ? (c.volume / maxVol) * (this.volH - 4) : 0;
+        ctx.fillStyle = c.close >= c.open ? "rgba(16,185,129,0.35)" : "rgba(239,68,68,0.35)";
+        ctx.fillRect(this.xOf(i) - cw * 0.32, base - h, cw * 0.64, h);
+      }
+      ctx.strokeStyle = this.opt.grid;
+      ctx.beginPath();
+      ctx.moveTo(0, base);
+      ctx.lineTo(this.plotW, base);
+      ctx.stroke();
+    }
+
+    // candles
+    const bodyW = Math.max(1, cw * 0.62);
+    for (let i = 0; i < vis.length; i++) {
+      const c = vis[i];
+      const x = this.xOf(i);
+      const yO = this.yOf(c.open, r);
+      const yC = this.yOf(c.close, r);
+      const yH = this.yOf(c.high, r);
+      const yL = this.yOf(c.low, r);
+      const up = c.close >= c.open;
+      ctx.strokeStyle = up ? this.opt.up : this.opt.down;
+      ctx.fillStyle = ctx.strokeStyle;
+      ctx.beginPath();
+      ctx.moveTo(x, yH);
+      ctx.lineTo(x, yL);
+      ctx.stroke();
+      const top = Math.min(yO, yC);
+      const h = Math.max(1, Math.abs(yC - yO));
+      ctx.fillRect(x - bodyW / 2, top, bodyW, h);
+    }
+
+    // médias
+    for (const serie of this.emas) {
+      ctx.strokeStyle = serie.color;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      let started = false;
+      for (let i = 0; i < vis.length; i++) {
+        const idx = this.offset + i;
+        const v = serie.values[idx];
+        if (v === null || v === undefined) continue;
+        const x = this.xOf(i);
+        const y = this.yOf(v, r);
+        if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+    ctx.lineWidth = 1;
+
+    // último preço
+    const last = vis[vis.length - 1];
+    const yLast = this.yOf(last.close, r);
+    const cor = last.close >= last.open ? this.opt.up : this.opt.down;
+    ctx.strokeStyle = cor;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    ctx.moveTo(0, yLast);
+    ctx.lineTo(this.plotW, yLast);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = cor;
+    const tag = last.close.toFixed(last.close >= 100 ? 2 : 4);
+    const wTag = ctx.measureText(tag).width + 10;
+    ctx.fillRect(this.plotW + 2, yLast - 8, wTag, 16);
+    ctx.fillStyle = "#06101f";
+    ctx.fillText(tag, this.plotW + 7, yLast + 4);
+
+    // eixo de tempo
+    ctx.fillStyle = this.opt.text;
+    ctx.textAlign = "center";
+    const passo = Math.max(1, Math.floor(this.bars / 6));
+    for (let i = 0; i < vis.length; i += passo) {
+      const d = new Date(vis[i].time * 1000);
+      const label = `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}`;
+      ctx.fillText(label, this.xOf(i), this.height - 6);
+    }
+    ctx.textAlign = "left";
+
+    // crosshair + OHLC
+    if (this.mouse && this.mouse.x < this.plotW) {
+      const { x, y } = this.mouse;
+      ctx.strokeStyle = "rgba(148,163,184,0.45)";
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, this.plotH);
+      ctx.moveTo(0, y);
+      ctx.lineTo(this.plotW, y);
+      ctx.stroke();
+
+      const i = Math.floor(x / cw);
+      const c = vis[Math.min(Math.max(i, 0), vis.length - 1)];
+      if (c) {
+        const price = r.max - ((r.max - r.min) * y) / this.priceH;
+        ctx.fillStyle = "#0b1220";
+        ctx.fillRect(8, 8, 258, 22);
+        ctx.fillStyle = "#e2e8f0";
+        ctx.font = "11px ui-monospace, monospace";
+        ctx.fillText(
+          `A ${fmt(c.open)}  M ${fmt(c.high)}  m ${fmt(c.low)}  F ${fmt(c.close)}  ${fmt(price)}`,
+          14,
+          23,
+        );
+      }
+    }
+  }
+
+  /* ---------------- interação ---------------- */
+  private bind() {
+    const c = this.canvas;
+    c.style.touchAction = "none";
+
+    c.onpointerdown = (ev) => {
+      this.dragging = true;
+      this.dragX = ev.clientX;
+      this.dragOffset = this.offset;
+      c.setPointerCapture(ev.pointerId);
+    };
+
+    c.onpointermove = (ev) => {
+      const rect = c.getBoundingClientRect();
+      this.mouse = { x: ev.clientX - rect.left, y: ev.clientY - rect.top };
+      if (this.dragging) {
+        const cw = this.plotW / Math.max(1, this.bars);
+        const delta = Math.round((this.dragX - ev.clientX) / cw);
+        this.offset = clamp(this.dragOffset + delta, 0, Math.max(0, this.data.length - this.bars));
+      }
+      this.draw();
+    };
+
+    c.onpointerup = (ev) => {
+      this.dragging = false;
+      try { c.releasePointerCapture(ev.pointerId); } catch { /* já liberado */ }
+    };
+
+    c.onpointerleave = () => {
+      this.mouse = null;
+      this.dragging = false;
+      this.draw();
+    };
+
+    c.onwheel = (ev) => {
+      ev.preventDefault();
+      const fator = ev.deltaY > 0 ? 1.15 : 0.87;
+      const novo = clamp(Math.round(this.bars * fator), 20, this.data.length);
+      const ancora = (this.mouse?.x ?? this.plotW / 2) / this.plotW;
+      const idxAncora = this.offset + Math.round(ancora * this.bars);
+      this.bars = novo;
+      this.offset = clamp(Math.round(idxAncora - ancora * novo), 0, Math.max(0, this.data.length - novo));
+      this.draw();
+    };
+
+    c.ondblclick = () => this.reset();
+  }
+}
+
+/* ---------------- utilidades ---------------- */
+function clamp(v: number, min: number, max: number) {
+  return Math.min(max, Math.max(min, v));
+}
+
+function fmt(v: number) {
+  return v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function ema(values: number[], period: number): (number | null)[] {
+  const out: (number | null)[] = new Array(values.length).fill(null);
+  if (values.length < period) return out;
+  const k = 2 / (period + 1);
+  let prev = values.slice(0, period).reduce((a, b) => a + b, 0) / period;
+  out[period - 1] = prev;
+  for (let i = period; i < values.length; i++) {
+    prev = values[i] * k + prev * (1 - k);
+    out[i] = prev;
+  }
+  return out;
+}

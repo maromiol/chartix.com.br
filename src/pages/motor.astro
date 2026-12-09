@@ -1,0 +1,117 @@
+---
+import Base from "../layouts/Base.astro";
+---
+
+<Base
+  title="Motor próprio — Chartix"
+  description="Gráfico desenhado em canvas pelo motor do Chartix, sem biblioteca de terceiros."
+>
+  <div class="motor">
+    <div class="motor-top">
+      <a class="motor-logo" href="/">Chart<b>ix</b></a>
+      <div class="motor-group">
+        <button class="m-btn" data-sym="BTCUSDT" aria-pressed="true">BTC</button>
+        <button class="m-btn" data-sym="ETHUSDT" aria-pressed="false">ETH</button>
+        <button class="m-btn" data-sym="SOLUSDT" aria-pressed="false">SOL</button>
+      </div>
+      <div class="motor-group">
+        <button class="m-btn" data-tf="15m" aria-pressed="false">15m</button>
+        <button class="m-btn" data-tf="1h" aria-pressed="true">1h</button>
+        <button class="m-btn" data-tf="4h" aria-pressed="false">4h</button>
+        <button class="m-btn" data-tf="1d" aria-pressed="false">1D</button>
+      </div>
+      <div class="motor-group">
+        <button class="m-btn" id="m-ema" aria-pressed="true">EMA 20/50</button>
+        <button class="m-btn" id="m-reset">Ajustar</button>
+      </div>
+      <span class="motor-status" id="m-status">carregando…</span>
+    </div>
+    <div class="motor-canvas">
+      <canvas id="canvas"></canvas>
+    </div>
+    <div class="motor-foot">
+      <span>Motor próprio · canvas puro · roda 100% no navegador</span>
+      <span id="m-price">—</span>
+    </div>
+  </div>
+
+  <script>
+    import "../scripts/motor";
+  </script>
+</Base>
+
+<style>
+  .motor {
+    height: calc(100svh - 60px);
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+  }
+  .motor-top {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--border);
+    flex-wrap: wrap;
+  }
+  .motor-logo {
+    font-weight: 800;
+    text-decoration: none;
+    margin-right: 8px;
+  }
+  .motor-logo b { color: var(--accent); }
+  .motor-group {
+    display: flex;
+    gap: 2px;
+    border-left: 1px solid var(--border);
+    padding-left: 8px;
+  }
+  .m-btn {
+    height: 32px;
+    padding: 0 10px;
+    border-radius: 7px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-dim);
+    font-family: var(--mono);
+    font-size: 0.74rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .m-btn:hover { background: rgba(255, 255, 255, 0.06); color: var(--text); }
+  .m-btn[aria-pressed="true"] {
+    background: var(--accent-soft);
+    border-color: rgba(41, 98, 255, 0.45);
+    color: #cdd8f2;
+  }
+  .motor-status {
+    margin-left: auto;
+    font-family: var(--mono);
+    font-size: 0.72rem;
+    color: var(--text-dim);
+  }
+  .motor-canvas {
+    flex: 1;
+    min-height: 0;
+    position: relative;
+  }
+  #canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    cursor: crosshair;
+  }
+  .motor-foot {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 6px 12px;
+    border-top: 1px solid var(--border);
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    color: var(--text-dim);
+  }
+</style>
