@@ -8,6 +8,7 @@
 
 interface Env {
   CHARTIX_SENHA?: string;
+  CHARTIX_SENHA_V2?: string;
 }
 
 const COOKIE = "chartix_sessao";
@@ -109,7 +110,7 @@ type Contexto = {
 export const onRequest = async (context: Contexto): Promise<Response> => {
   const { request, env, next } = context;
   const url = new URL(request.url);
-  const senha = (env.CHARTIX_SENHA || "").trim();
+  const senha = (env.CHARTIX_SENHA_V2 || env.CHARTIX_SENHA || "").trim();
 
   // login
   if (url.pathname === "/api/login" && request.method === "POST") {
