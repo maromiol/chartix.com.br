@@ -4,6 +4,7 @@ import Base from "../layouts/Base.astro";
 // Estado medido no código do motor em 09/12/2026.
 // "ok" = implementado e localizado no código; "parcial" = existe com lacuna declarada;
 // "plano" = não implementado. Nenhuma linha aqui é estimativa.
+// As classes de badge existentes na folha de estilo são: ok, part e no.
 const areas = [
   {
     area: "Motor gráfico (lightweight-charts)",
@@ -113,7 +114,7 @@ const areas = [
                 <tr>
                   <td>{a.area}</td>
                   <td>
-                    <span class={`badge ${a.estado}`}>
+                    <span class={`badge ${a.estado === "ok" ? "ok" : a.estado === "parcial" ? "part" : "no"}`}>
                       {a.estado === "ok" ? "implementado" : a.estado === "parcial" ? "parcial" : "plano"}
                     </span>
                   </td>

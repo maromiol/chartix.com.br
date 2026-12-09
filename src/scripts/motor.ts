@@ -435,6 +435,194 @@ function ligarConfig() {
   });
 }
 
+/* ---------------- alertas (D1) ---------------- */
+type Alerta = { id: string; simbolo: string; condicao: string; preco: number; criado_em: number; disparado_em: number | null };
+let alertas: Alerta[] = [];
+
+async function carregarAlertas() {
+  try {
+    const r = await fetch("/api/alerts");
+    if (!r.ok) return;
+    const d = (await r.json()) as { itens?: Alerta[] };
+    alertas = d.itens || [];
+    renderAlertas();
+  } catch {
+    /* offline */
+  }
+}
+
+function renderAlertas() {
+  const ul = document.getElementById("al-lista");
+  if (!ul) return;
+  ul.innerHTML = "";
+  for (const a of alertas) {
+    const li = document.createElement("li");
+    const marca = a.disparado_em ? " ✅" : "";
+    li.innerHTML = `<span>${a.simbolo} ${a.condicao} ${a.preco}${marca}</span>`;
+    const bt = document.createElement("button");
+    bt.textContent = "remover";
+    bt.addEventListener("click", () => void removerAlerta(a.id));
+    li.appendChild(bt);
+    ul.appendChild(li);
+  }
+}
+
+async function criarAlerta() {
+  const preco = Number((document.getElementById("al-preco") as HTMLInputElement | null)?.value);
+  const condicao = (document.getElementById("al-condicao") as HTMLSelectElement | null)?.value || "acima";
+  const st = document.getElementById("al-status");
+  if (!Number.isFinite(preco) || preco <= 0) {
+    if (st) st.textContent = "informe um preço válido";
+    return;
+  }
+  try {
+    const r = await fetch("/api/alerts", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ simbolo: symbol, condicao, preco }),
+    });
+    const d = (await r.json()) as { ok?: boolean; erro?: string };
+    if (st) st.textContent = d.ok ? "alerta criado" : d.erro || "falhou";
+    await carregarAlertas();
+  } catch {
+    if (st) st.textContent = "sem conexão";
+  }
+}
+
+async function removerAlerta(id: string) {
+  try {
+    await fetch(`/api/alerts?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+    await carregarAlertas();
+  } catch {
+    /* offline */
+  }
+}
+
+function verificarAlertas(preco: number) {
+  for (const a of alertas) {
+    if (a.disparado_em || a.simbolo !== symbol) continue;
+    const bateu = a.condicao === "acima" ? preco >= a.preco : preco <= a.preco;
+    if (!bateu) continue;
+    a.disparado_em = Date.now();
+    renderAlertas();
+    void fetch("/api/alerts", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id: a.id }),
+    }).catch(() => {});
+    if (Notification?.permission === "granted") new Notification(`Chartix: ${symbol}`, { body: `${a.condicao} ${a.preco}` });
+    const st = document.getElementById("al-status");
+    if (st) st.textContent = `disparou: ${symbol} ${a.condicao} ${a.preco}`;
+  }
+}
+
+let precoTimer = 0;
+async function vigiarPreco() {
+  if (!/USDT$|BTC$|ETH$|BNB$/.test(symbol)) return;
+  try {
+    const r = await fetch(`https://api.binance.com/api/v3/ticker/price?symbol=${symbol}`);
+    if (!r.ok) return;
+    const d = (await r.json()) as { price?: string };
+    const preco = Number(d.price);
+    if (Number.isFinite(preco)) verificarAlertas(preco);
+  } catch {
+    /* fonte indisponível */
+  }
+}
+
+function ligarAlertas() {
+  document.getElementById("m-alertas")?.addEventListener("click", () => {
+    const p = document.getElementById("m-alertas-panel");
+    if (p) p.hidden = !p.hidden;
+    if (p && !p.hidden) {
+      const campo = document.getElementById("al-preco") as HTMLInputElement | null;
+      if (campo && !campo.value && candles.length) campo.value = String(candles[candles.length - 1].close);
+      void carregarAlertas();
+    }
+  });
+  document.getElementById("al-criar")?.addEventListener("click", () => void criarAlerta());
+  precoTimer = window.setInterval(() => void vigiarPreco(), 15000);
+}
+
+/* ---------------- layouts (D1) ---------------- */
+async function carregarLayouts() {
+  const sel = document.getElementById("lay-lista") as HTMLSelectElement | null;
+  if (!sel) return;
+  try {
+    const r = await fetch("/api/layouts");
+    if (!r.ok) return;
+    const d = (await r.json()) as { itens?: { nome: string }[] };
+    sel.innerHTML = "";
+    for (const it of d.itens || []) {
+      const op = document.createElement("option");
+      op.value = it.nome;
+      op.textContent = it.nome;
+      sel.appendChild(op);
+    }
+  } catch {
+    /* offline */
+  }
+}
+
+async function salvarLayout() {
+  const nome = (document.getElementById("lay-nome") as HTMLInputElement | null)?.value.trim();
+  const st = document.getElementById("lay-status");
+  if (!nome) {
+    if (st) st.textContent = "dê um nome ao layout";
+    return;
+  }
+  try {
+    const r = await fetch("/api/layouts", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ nome, dados: JSON.stringify(coletarConfig()) }),
+    });
+    const d = (await r.json()) as { ok?: boolean; erro?: string };
+    if (st) st.textContent = d.ok ? "layout salvo" : d.erro || "falhou";
+    await carregarLayouts();
+  } catch {
+    if (st) st.textContent = "sem conexão";
+  }
+}
+
+async function carregarLayout() {
+  const sel = document.getElementById("lay-lista") as HTMLSelectElement | null;
+  const st = document.getElementById("lay-status");
+  if (!sel?.value) return;
+  try {
+    const r = await fetch(`/api/layouts?nome=${encodeURIComponent(sel.value)}`);
+    if (!r.ok) {
+      if (st) st.textContent = "layout não encontrado";
+      return;
+    }
+    const d = (await r.json()) as { dados?: string };
+    const cfg = JSON.parse(d.dados || "{}") as Record<string, unknown>;
+    localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
+    aplicarConfig();
+    if (st) st.textContent = `layout "${sel.value}" carregado`;
+  } catch {
+    if (st) st.textContent = "sem conexão";
+  }
+}
+
+async function apagarLayout() {
+  const sel = document.getElementById("lay-lista") as HTMLSelectElement | null;
+  if (!sel?.value) return;
+  await fetch(`/api/layouts?nome=${encodeURIComponent(sel.value)}`, { method: "DELETE" }).catch(() => {});
+  await carregarLayouts();
+}
+
+function ligarLayouts() {
+  document.getElementById("m-layouts")?.addEventListener("click", () => {
+    const p = document.getElementById("m-layouts-panel");
+    if (p) p.hidden = !p.hidden;
+    if (p && !p.hidden) void carregarLayouts();
+  });
+  document.getElementById("lay-salvar")?.addEventListener("click", () => void salvarLayout());
+  document.getElementById("lay-carregar")?.addEventListener("click", () => void carregarLayout());
+  document.getElementById("lay-apagar")?.addEventListener("click", () => void apagarLayout());
+}
+
 if (canvas) {
   engine = new ChartEngine(canvas, { volume: true });
   engine.drawings.onChange = () => {
@@ -443,6 +631,8 @@ if (canvas) {
   (window as unknown as { __chartix: ChartEngine }).__chartix = engine;
   bind();
   ligarConfig();
+  ligarAlertas();
+  ligarLayouts();
   aplicarConfig();
   load();
 }

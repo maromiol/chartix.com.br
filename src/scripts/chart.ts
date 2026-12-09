@@ -36,7 +36,7 @@ let ema20Series: ISeriesApi<"Line"> | null = null;
 let ema50Series: ISeriesApi<"Line"> | null = null;
 let rsiSeries: ISeriesApi<"Line"> | null = null;
 let ws: WebSocket | null = null;
-let loading = false;
+let loadToken = 0;
 let lastCandles: Candle[] = [];
 
 const baseOptions = {
@@ -145,34 +145,37 @@ function syncTimeScale() {
 }
 
 async function load() {
-  if (loading) return;
-  loading = true;
+  // Cada carga recebe um token: se symbol/timeframe mudar enquanto o fetch esta
+  // em andamento, a resposta antiga e descartada (evita misturar pares na serie).
+  const token = ++loadToken;
+  const symbol = state.symbol;
+  const timeframe = state.timeframe;
   setMsg("Carregando candles…");
   try {
     const [candles, ticker] = await Promise.all([
-      fetchCandles(state.symbol, state.timeframe, 400),
-      fetchTicker(state.symbol),
+      fetchCandles(symbol, timeframe, 400),
+      fetchTicker(symbol),
     ]);
+    if (token !== loadToken) return;
     renderSeries(candles);
     paintHeader(ticker.last, ticker.changePercent);
-    setMsg(`${state.symbol} · ${state.timeframe} · ${candles.length} candles · Binance`);
+    setMsg(`${symbol} · ${timeframe} · ${candles.length} candles · Binance`);
   } catch (err) {
+    if (token !== loadToken) return;
     setMsg("Fonte indisponível agora. O gráfico não é preenchido com dado estimado.", true);
     console.warn("[chartix] falha ao carregar candles:", err);
-  } finally {
-    loading = false;
   }
-  subscribe();
+  if (token === loadToken) subscribe(symbol, timeframe);
 }
 
-function subscribe() {
+function subscribe(symbol: string, timeframe: Timeframe) {
   if (ws) {
     ws.onclose = null;
     ws.close();
     ws = null;
   }
   try {
-    ws = new WebSocket(`${WS}/${state.symbol.toLowerCase()}@kline_${state.timeframe}`);
+    ws = new WebSocket(`${WS}/${symbol.toLowerCase()}@kline_${timeframe}`);
     ws.onmessage = (ev) => {
       const data = JSON.parse(ev.data as string) as {
         k?: { t: number; o: string; h: string; l: string; c: string; v: string };
