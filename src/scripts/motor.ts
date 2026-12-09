@@ -13,7 +13,36 @@ let emaOn = true;
 let candles: Candle[] = [];
 
 function chaveDesenho() {
-  return `chartix.drawings.v1:${symbol}:${tf}`;
+  return `desenho:${symbol}:${tf}`;
+}
+
+async function carregarDesenhos(): Promise<string | null> {
+  const local = localStorage.getItem(chaveDesenho());
+  try {
+    const r = await fetch(`/api/state?chave=${encodeURIComponent(chaveDesenho())}`);
+    if (r.ok) {
+      const d = (await r.json()) as { valor?: string | null };
+      if (d.valor) return d.valor;
+    }
+  } catch {
+    /* sem função/API: cai no local */
+  }
+  return local;
+}
+
+function salvarDesenhos(valor: string) {
+  try {
+    localStorage.setItem(chaveDesenho(), valor);
+  } catch {
+    /* modo privado */
+  }
+  void fetch("/api/state", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ chave: chaveDesenho(), valor }),
+  }).catch(() => {
+    /* offline: o local já guardou */
+  });
 }
 
 function setStatus(t: string) {
@@ -38,7 +67,7 @@ async function load() {
   try {
     candles = await fetchCandles(symbol, tf as never, 500);
     engine.setData(candles);
-    engine.loadDrawings(localStorage.getItem(chaveDesenho()));
+    engine.loadDrawings(await carregarDesenhos());
     applyEma();
     engine.reset();
     const t = await fetchTicker(symbol);
@@ -84,7 +113,7 @@ function bind() {
   document.getElementById("m-undo")?.addEventListener("click", () => engine?.undoDrawing());
   document.getElementById("m-clear")?.addEventListener("click", () => {
     engine?.clearDrawings();
-    if (engine) localStorage.setItem(chaveDesenho(), engine.drawings.serialize());
+    if (engine) salvarDesenhos(engine.drawings.serialize());
   });
 
   document.addEventListener("keydown", (ev) => {
@@ -117,11 +146,7 @@ function bind() {
 if (canvas) {
   engine = new ChartEngine(canvas, { volume: true });
   engine.drawings.onChange = () => {
-    try {
-      localStorage.setItem(chaveDesenho(), engine!.drawings.serialize());
-    } catch {
-      /* modo privado: segue sem persistir */
-    }
+    salvarDesenhos(engine!.drawings.serialize());
   };
   bind();
   load();
