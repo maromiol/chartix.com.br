@@ -23,7 +23,8 @@ export type Tool =
   | "text"
   | "measure"
   | "pos"
-  | "brush";
+  | "brush"
+  | "eraser";
 
 export interface Pt {
   t: number;
@@ -65,7 +66,7 @@ const PONTOS: Record<Exclude<Tool, "none">, number> = {
   trend: 2, ray: 2, hray: 1, hline: 1, vline: 1, cross: 1,
   channel: 3, pitchfork: 3, triangle: 3,
   rect: 2, ellipse: 2, fib: 2, fibext: 2, arrow: 2,
-  text: 1, measure: 2, pos: 3, brush: -1,
+  text: 1, measure: 2, pos: 3, brush: -1, eraser: 1,
 };
 
 const FIB = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
@@ -107,6 +108,16 @@ export class Drawings {
 
   /* ---------------- entrada ---------------- */
   click(x: number, y: number, g: Geo) {
+    if (this.tool === "eraser") {
+      const alvo = this.objetosEm(x, y, g);
+      if (alvo !== null) {
+        this.undoStack.push(this.snapshot());
+        this.shapes = this.shapes.filter((s) => s.id !== alvo);
+        this.selected = null;
+        this.onChange?.();
+      }
+      return;
+    }
     if (this.tool === "none") {
       this.selected = this.hit(x, y, g);
       return;
@@ -284,6 +295,31 @@ export class Drawings {
     this.onChange?.();
   }
 
+  /** lista pública para a árvore de objetos */
+  get objetos() {
+    return this.shapes.map((x) => ({
+      id: x.id,
+      tool: x.tool,
+      pontos: x.pts.length,
+      oculto: Boolean(x.hidden),
+      bloqueado: Boolean(x.locked),
+    }));
+  }
+
+  alternarVisivelPorId(id: number) {
+    const s = this.shapes.find((x) => x.id === id);
+    if (!s) return;
+    s.hidden = !s.hidden;
+    this.onChange?.();
+  }
+
+  alternarBloqueioPorId(id: number) {
+    const s = this.shapes.find((x) => x.id === id);
+    if (!s) return;
+    s.locked = !s.locked;
+    this.onChange?.();
+  }
+
   clear() {
     if (!this.shapes.length) return;
     this.undoStack.push(this.snapshot());
@@ -406,6 +442,23 @@ export class Drawings {
       }
     }
     ctx.restore();
+  }
+
+  /** id do objeto sob o cursor (borracha) */
+  objetosEm(x: number, y: number, g: Geo): number | null {
+    let melhor: number | null = null;
+    let menor = 8;
+    for (const s of this.shapes) {
+      if (s.hidden) continue;
+      for (const p of s.pts) {
+        const px = g.xOfTime(p.t);
+        if (px === null) continue;
+        const py = g.yOfPrice(p.p);
+        const dist = Math.hypot(px - x, py - y);
+        if (dist < menor) { menor = dist; melhor = s.id; }
+      }
+    }
+    return melhor;
   }
 
   /** índice da âncora sob o cursor (para arrastar o ponto) */

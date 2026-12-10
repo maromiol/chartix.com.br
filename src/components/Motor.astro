@@ -27,15 +27,7 @@
         <button class="m-btn" id="m-config">⚙ Config</button>
         <button class="m-btn" id="m-mtf">RSI MTF</button>
         <button class="m-btn" id="m-watch">Lista</button>
-        <select id="m-layout" class="m-select" aria-label="Quantidade de gráficos">
-          <option value="1">1 gráfico</option>
-          <option value="2">2 gráficos</option>
-          <option value="3">3 gráficos</option>
-          <option value="4">4 gráficos</option>
-          <option value="6">6 gráficos</option>
-          <option value="8">8 gráficos</option>
-          <option value="16">16 gráficos</option>
-        </select>
+        <button class="m-btn" id="m-layoutbtn" aria-pressed="false">Layout ▦</button>
         <button class="m-btn" id="m-alertas">🔔 Alertas</button>
         <button class="m-btn" id="m-layouts">Layouts</button>
       </div>
@@ -187,6 +179,9 @@
           <label><input type="checkbox" data-tfop="1M"> 1 mês</label>
         </div>
         <label>Ordem dos favoritos <input type="text" id="cfg-tforder" placeholder="5m,15m,1h,4h,1d"></label>
+        <label>TF personalizado <input type="text" id="cfg-tfcustom" placeholder="45m,10m,2d" maxlength="40"></label>
+        <button class="m-btn" id="cfg-tfadd">Adicionar personalizados</button>
+        <div class="tfs-custom" id="cfg-tfcustom-lista"></div>
       </div>
 
       <div class="cfg-body" data-pane="desenho" hidden>
@@ -209,7 +204,39 @@
       </div>
     </div>
 
+    <div class="m-side" id="m-side">
+      <button data-side="lista" title="Lista de observação">☰</button>
+      <button data-side="alertas" title="Alertas">🔔</button>
+      <button data-side="arvore" title="Árvore de objetos">🗂</button>
+      <button data-side="dados" title="Janela de dados">▤</button>
+      <button data-side="config" title="Configurações">⚙</button>
+    </div>
+
+    <div class="m-layouts-grid" id="m-layout-grid" hidden>
+      <div class="lg-cab">Layout <button id="m-layout-x">✕</button></div>
+      <div class="lg-grade" id="m-layout-grade"></div>
+      <div class="lg-sync">
+        <b>Sincronizar no layout</b>
+        <label><input type="checkbox" id="sy-simbolo" checked> Símbolo</label>
+        <label><input type="checkbox" id="sy-tempo" checked> Tempo Gráfico</label>
+        <label><input type="checkbox" id="sy-mira"> Míra</label>
+        <label><input type="checkbox" id="sy-clock"> Tempo</label>
+        <label><input type="checkbox" id="sy-watch"> Janela de observação</label>
+      </div>
+    </div>
+
+    <div class="m-sidepanel" id="m-arvore-panel" hidden>
+      <div class="sp-cab">Árvore de objetos <button data-close="m-arvore-panel">✕</button></div>
+      <div class="sp-corpo" id="arvore-lista"></div>
+    </div>
+
+    <div class="m-sidepanel" id="m-dados-panel" hidden>
+      <div class="sp-cab">Janela de dados <button data-close="m-dados-panel">✕</button></div>
+      <div class="sp-corpo" id="dados-lista"></div>
+    </div>
+
     <div class="m-objbar" id="m-objbar" hidden>
+      <span class="ob-arrastar" id="ob-arrastar" title="Arrastar a barra">⠿</span>
       <input type="color" id="ob-cor" title="Cor" value="#2962ff">
       <select id="ob-largura" title="Espessura"><option>1</option><option>1.5</option><option selected>2</option><option>3</option><option>4</option></select>
       <select id="ob-traco" title="Traço"><option value="0">—</option><option value="6,4">- -</option><option value="2,3">···</option></select>
@@ -220,6 +247,11 @@
       <button id="ob-del" title="Excluir">🗑</button>
       <button id="ob-undo" title="Desfazer">↶</button>
       <button id="ob-redo" title="Refazer">↷</button>
+      <select id="ob-opacidade" title="Opacidade" class="ob-mini"><option value="1">100%</option><option value="0.8">80%</option><option value="0.6">60%</option><option value="0.4">40%</option></select>
+      <button id="ob-fill" title="Preencher forma">▨</button>
+      <button id="ob-dir" title="Estender à direita">⇥</button>
+      <button id="ob-esq" title="Estender à esquerda">⇤</button>
+      <button id="ob-tras" title="Enviar para trás">↓</button>
     </div>
 
     <div class="motor-ranges" id="m-ranges">
@@ -339,6 +371,41 @@
   .m-tg-itens button { text-align: left; background: none; border: 0; color: var(--text-dim); padding: 3px 16px; cursor: pointer; font-family: var(--mono); font-size: .7rem; }
   .m-tg-itens button:hover { color: #e2e8f0; background: rgba(41,98,255,.08); }
   .m-tg-itens button[aria-pressed="true"] { color: #7aa2ff; }
+  .m-layouts-grid {
+    position: absolute; z-index: 8; left: 60px; top: 8px; width: 190px;
+    background: #0f1420; border: 1px solid var(--border); border-radius: 8px; overflow: hidden;
+    font-family: var(--mono); font-size: .72rem; color: var(--text-dim);
+  }
+  .lg-cab { display: flex; justify-content: space-between; padding: 6px 8px; background: #131a28; color: var(--text); border-bottom: 1px solid var(--border); }
+  .lg-cab button { background: none; border: 0; color: var(--text-dim); cursor: pointer; }
+  .lg-sync { border-top: 1px solid var(--border); padding: 8px; display: flex; flex-direction: column; gap: 4px; }
+  .lg-sync b { color: var(--text); font-size: .68rem; text-transform: uppercase; letter-spacing: .04em; margin-bottom: 2px; }
+  .lg-sync label { display: flex; align-items: center; gap: 6px; }
+  .lg-grade { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 8px; }
+  .lg-grade button { height: 34px; background: #131a28; border: 1px solid var(--border); border-radius: 5px; color: var(--text-dim); cursor: pointer; font-family: var(--mono); font-size: .66rem; }
+  .lg-grade button[aria-pressed="true"] { border-color: rgba(41,98,255,.65); color: #cdd8f2; background: var(--accent-soft); }
+
+  .m-side {
+    position: absolute; z-index: 7; right: 6px; top: 8px; display: flex; flex-direction: column; gap: 4px;
+  }
+  .m-side button {
+    width: 28px; height: 28px; background: #0f1420; border: 1px solid var(--border); border-radius: 6px;
+    color: var(--text-dim); cursor: pointer; font-size: .78rem;
+  }
+  .m-side button:hover { color: #cdd8f2; border-color: rgba(41,98,255,.5); }
+  .m-sidepanel {
+    position: absolute; z-index: 7; right: 40px; top: 8px; width: 250px; max-height: 78%;
+    background: #0f1420; border: 1px solid var(--border); border-radius: 8px; overflow: hidden;
+    font-family: var(--mono); font-size: .72rem; color: var(--text-dim);
+  }
+  .sp-cab { display: flex; justify-content: space-between; align-items: center; padding: 6px 8px; background: #131a28; color: var(--text); border-bottom: 1px solid var(--border); }
+  .sp-cab button { background: none; border: 0; color: var(--text-dim); cursor: pointer; }
+  .sp-corpo { padding: 6px 8px; overflow-y: auto; max-height: calc(78vh - 36px); }
+  .sp-linha { display: grid; grid-template-columns: 18px 1fr 18px 18px; gap: 6px; align-items: center; padding: 3px 0; }
+  .sp-linha button { background: none; border: 0; color: var(--text-dim); cursor: pointer; padding: 0; }
+  .sp-valor { color: var(--text); }
+  .sp-sec { margin-top: 6px; color: #64748b; text-transform: uppercase; font-size: .62rem; letter-spacing: .04em; }
+
   .motor-ohlc {
     display: flex; gap: 14px; align-items: center; padding: 4px 12px;
     font-family: var(--mono); font-size: .72rem; color: var(--text-dim);
@@ -356,6 +423,8 @@
   }
   .m-objbar input[type="color"] { width: 26px; height: 24px; border: 1px solid var(--border); border-radius: 5px; background: transparent; }
   .m-objbar select { height: 24px; background: #0d111a; border: 1px solid var(--border); border-radius: 5px; color: var(--text); font-family: var(--mono); font-size: .72rem; }
+  .ob-arrastar { cursor: grab; color: #64748b; padding: 0 2px; user-select: none; }
+  .m-objbar .ob-mini { height: 24px; background: #0d111a; border: 1px solid var(--border); border-radius: 5px; color: var(--text); font-family: var(--mono); font-size: .68rem; }
   .m-objbar button { height: 24px; min-width: 26px; background: #131a28; border: 1px solid var(--border); border-radius: 5px; color: var(--text); cursor: pointer; font-size: .8rem; }
   .m-objbar button:hover { border-color: rgba(41,98,255,.6); }
 
@@ -434,6 +503,7 @@
   .al-lista li { display: flex; justify-content: space-between; gap: 10px; padding: 3px 6px; border: 1px solid var(--border); border-radius: 5px; }
   .al-lista button { background: none; border: 0; color: #ef4444; cursor: pointer; font-family: var(--mono); }
 
+  .tfs-custom { grid-column: 1 / -1; color: #7aa2ff; font-size: .68rem; }
   .tfs-grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px,1fr)); gap: 4px 12px; grid-column: 1 / -1; }
   .tfs-grade label { justify-content: flex-start; gap: 6px; }
   .cfg-tabs { display: flex; gap: 4px; margin-bottom: 10px; }

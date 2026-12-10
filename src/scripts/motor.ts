@@ -2,6 +2,7 @@ import { fetchCandles, fetchTicker, fmtPrice, type Candle } from "./market";
 import { ChartEngine } from "./engine";
 import type { Tool } from "./draw";
 import { rsiNiveis } from "./indicadores";
+import { decomporTf } from "./market";
 
 const canvas = document.getElementById("canvas") as HTMLCanvasElement | null;
 const status = document.getElementById("m-status");
@@ -10,6 +11,7 @@ const priceEl = document.getElementById("m-price");
 let engine: ChartEngine | null = null;
 let paineis: ChartEngine[] = [];
 let nGrade = 1;
+let barraFixa = false;
 let symbol = "BTCUSDT";
 let tf = "1h";
 let emaOn = true;
@@ -344,10 +346,14 @@ function rodarBacktest() {
 const TFS_TODOS = ["1m", "3m", "5m", "15m", "30m", "1h", "2h", "4h", "6h", "8h", "12h", "1d", "3d", "1w", "1M"];
 const TFS_PADRAO = ["5m", "15m", "1h", "4h", "1d", "1w"];
 
+function tfValido(tf: string): boolean {
+  return TFS_TODOS.includes(tf) || decomporTf(tf) !== null;
+}
+
 function tfsFavoritos(): string[] {
   const cfg = lerConfig();
   const bruto = typeof cfg.tfs === "string" ? cfg.tfs : "";
-  const lista = bruto ? bruto.split(",").filter((t) => TFS_TODOS.includes(t)) : [];
+  const lista = bruto ? bruto.split(",").map((t) => t.trim()).filter(tfValido) : [];
   return lista.length ? lista : TFS_PADRAO;
 }
 
@@ -525,6 +531,15 @@ function aplicarConfig() {
   pintarTfsNaTela(tfsSalvos);
   const campoTf = document.getElementById("cfg-tforder") as HTMLInputElement | null;
   if (campoTf) campoTf.value = tfsSalvos.join(",");
+  const custom = tfsSalvos.filter((t) => !TFS_TODOS.includes(t));
+  const campoCustom = document.getElementById("cfg-tfcustom") as HTMLInputElement | null;
+  if (campoCustom && !campoCustom.value) campoCustom.value = custom.join(",");
+  const listaCustom = document.getElementById("cfg-tfcustom-lista");
+  if (listaCustom) {
+    listaCustom.textContent = custom.length
+      ? `personalizados: ${custom.join(", ")} (agregados de candles base)`
+      : "";
+  }
   renderTfBar();
   aplicarNoMotor();
 }
@@ -543,6 +558,30 @@ function ligarConfig() {
         painel.hidden = painel.dataset.pane !== alvo;
       });
     });
+  });
+
+  document.getElementById("cfg-tfadd")?.addEventListener("click", () => {
+    const campo = document.getElementById("cfg-tfcustom") as HTMLInputElement | null;
+    const novos = (campo?.value || "")
+      .split(",")
+      .map((t) => t.trim())
+      .filter((t) => t && tfValido(t));
+    if (!novos.length) {
+      const st = document.getElementById("lay-status");
+      if (st) st.textContent = "intervalo inválido (use 45m, 10m, 2d…)";
+      return;
+    }
+    const cfg = lerConfig();
+    const atuais = String(cfg.tfs || "").split(",").filter(Boolean);
+    const merged = [...atuais, ...novos.filter((t) => !atuais.includes(t))];
+    try {
+      localStorage.setItem(CFG_KEY, JSON.stringify({ ...cfg, tfs: merged.join(",") }));
+    } catch {
+      /* modo privado */
+    }
+    if (campo) campo.value = "";
+    aplicarConfig();
+    gravarConfig();
   });
 
   document.querySelectorAll("[data-tfop], #cfg-tforder").forEach((el) => {
@@ -912,11 +951,15 @@ function aplicarOpcoesEm(eng: ChartEngine) {
   eng.setAutoEscala(c.autoescala === undefined ? true : Boolean(c.autoescala));
 }
 
-function montarGrade(n: number) {
+function montarGrade(n: number, cols?: number, rows?: number) {
   const grade = document.getElementById("m-grade");
   if (!grade || !engine) return;
   nGrade = Math.max(1, Math.min(16, n));
   grade.dataset.n = String(nGrade);
+  if (cols && rows) {
+    grade.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+    grade.style.gridTemplateRows = `repeat(${rows}, 1fr)`;
+  }
 
   const existentes = Array.from(grade.querySelectorAll<HTMLElement>(".pane"));
   for (let i = 1; i < existentes.length; i++) existentes[i].remove();
@@ -985,6 +1028,13 @@ const GRUPOS_FERRAMENTAS: { nome: string; itens: { id: string; rotulo: string }[
       { id: "brush", rotulo: "Pincel" },
     ],
   },
+  {
+    nome: "Borracha e modos",
+    itens: [
+      { id: "eraser", rotulo: "Borracha" },
+      { id: "none", rotulo: "Sair do modo de desenho" },
+    ],
+  },
 ];
 
 function selecionarFerramenta(id: string) {
@@ -998,6 +1048,19 @@ function selecionarFerramenta(id: string) {
 function montarBarraFerramentas() {
   const corpo = document.getElementById("m-toolbar-corpo");
   if (!corpo) return;
+
+  // mantém o <select> oculto em sincronia (usado por atalhos e teclado)
+  const sel = document.getElementById("m-tool") as HTMLSelectElement | null;
+  if (sel && !sel.options.length) {
+    for (const g of GRUPOS_FERRAMENTAS) {
+      for (const it of g.itens) {
+        const op = document.createElement("option");
+        op.value = it.id;
+        op.textContent = it.rotulo;
+        sel.appendChild(op);
+      }
+    }
+  }
   corpo.innerHTML = "";
   for (const g of GRUPOS_FERRAMENTAS) {
     const div = document.createElement("div");
@@ -1023,6 +1086,139 @@ function montarBarraFerramentas() {
     div.appendChild(itens);
     corpo.appendChild(div);
   }
+}
+
+/* ---------------- sincronização no layout ---------------- */
+const sync = { simbolo: true, tf: true, mira: false, clock: false, watch: false };
+
+function ligarSync() {
+  const map: [string, keyof typeof sync][] = [
+    ["sy-simbolo", "simbolo"], ["sy-tempo", "tf"], ["sy-mira", "mira"], ["sy-clock", "clock"], ["sy-watch", "watch"],
+  ];
+  for (const [id, chave] of map) {
+    const el = document.getElementById(id) as HTMLInputElement | null;
+    el?.addEventListener("change", () => {
+      sync[chave] = el.checked;
+      gravarConfig();
+    });
+  }
+}
+
+function aplicarJanelaEmTodos() {
+  if (!sync.clock || !engine) return;
+  const barras = engine.barrasVisiveis;
+  const off = engine.deslocamento;
+  for (const p of paineis) if (p !== engine) p.definirJanela(off, barras);
+}
+
+/* ---------------- barra lateral direita: árvore de objetos e janela de dados ---------------- */
+const NOMES_FERRAMENTA: Record<string, string> = {
+  trend: "Linha de tendência", ray: "Raio", hray: "Raio horizontal", hline: "Linha horizontal",
+  vline: "Linha vertical", cross: "Cruz", channel: "Canal paralelo", pitchfork: "Pitchfork",
+  triangle: "Triângulo", rect: "Retângulo", ellipse: "Elipse", fib: "Retração de Fib",
+  fibext: "Extensão de Fib", arrow: "Seta", text: "Texto", measure: "Medir",
+  pos: "Posição", brush: "Pincel",
+};
+
+function renderArvore() {
+  const alvo = document.getElementById("arvore-lista");
+  if (!alvo || !engine) return;
+  const objs = engine.drawings.objetos;
+  const ind = engine.legenda();
+  const linhas: string[] = ['<div class="sp-sec">Indicadores</div>'];
+  for (const i of ind) {
+    linhas.push(`<div class="sp-linha"><span></span><span style="color:${i.cor}">${i.nome}</span><span class="sp-valor">${i.valor}</span><span></span></div>`);
+  }
+  linhas.push('<div class="sp-sec">Desenhos</div>');
+  if (!objs.length) linhas.push('<div class="sp-linha"><span></span><span>nenhum desenho</span><span></span><span></span></div>');
+  for (const o of objs) {
+    linhas.push(
+      `<div class="sp-linha"><button data-vis="${o.id}" title="Ocultar">${o.oculto ? "◌" : "◉"}</button>` +
+        `<span>${NOMES_FERRAMENTA[o.tool] || o.tool}</span>` +
+        `<button data-lock="${o.id}" title="Bloquear">${o.bloqueado ? "🔒" : "🔓"}</button>` +
+        `<span></span></div>`,
+    );
+  }
+  alvo.innerHTML = linhas.join("");
+  alvo.querySelectorAll<HTMLButtonElement>("[data-vis]").forEach((b) =>
+    b.addEventListener("click", () => {
+      engine?.drawings.alternarVisivelPorId(Number(b.dataset.vis));
+      engine?.redesenhar();
+      renderArvore();
+    }),
+  );
+  alvo.querySelectorAll<HTMLButtonElement>("[data-lock]").forEach((b) =>
+    b.addEventListener("click", () => {
+      engine?.drawings.alternarBloqueioPorId(Number(b.dataset.lock));
+      renderArvore();
+    }),
+  );
+}
+
+function renderDados() {
+  const alvo = document.getElementById("dados-lista");
+  if (!alvo || !engine) return;
+  const i = engine.ponteiro ? Math.max(0, engine.deslocamento + Math.floor(engine.ponteiro.x / Math.max(1, (engine as unknown as { plotW: number }).plotW / engine.barrasVisiveis))) : -1;
+  const vela = i >= 0 ? engine.velaEm(engine.ponteiro?.x ?? 0) : null;
+  const candle = vela || engine.legenda().length ? null : null;
+  const ult = engine.legenda();
+  const linhas: string[] = [];
+  if (vela) {
+    linhas.push(`<div class="sp-sec">Data · ${new Date(vela.time * 1000).toLocaleDateString("pt-BR")}</div>`);
+    linhas.push(`<div class="sp-linha"><span></span><span>Abertura</span><span class="sp-valor">${fmtPrice(vela.open)}</span><span></span></div>`);
+    linhas.push(`<div class="sp-linha"><span></span><span>Alta</span><span class="sp-valor">${fmtPrice(vela.high)}</span><span></span></div>`);
+    linhas.push(`<div class="sp-linha"><span></span><span>Baixa</span><span class="sp-valor">${fmtPrice(vela.low)}</span><span></span></div>`);
+    linhas.push(`<div class="sp-linha"><span></span><span>Fechar</span><span class="sp-valor">${fmtPrice(vela.close)}</span><span></span></div>`);
+    const varpct = vela.open ? ((vela.close - vela.open) / vela.open) * 100 : 0;
+    linhas.push(`<div class="sp-linha"><span></span><span>Variação</span><span class="sp-valor">${varpct >= 0 ? "+" : ""}${varpct.toFixed(2)}%</span><span></span></div>`);
+    linhas.push(`<div class="sp-linha"><span></span><span>Vol</span><span class="sp-valor">${vela.volume >= 1000 ? `${(vela.volume / 1000).toFixed(2)} K` : vela.volume.toFixed(2)}</span><span></span></div>`);
+  } else {
+    linhas.push('<div class="sp-sec">Dados</div>');
+  }
+  linhas.push('<div class="sp-sec">Indicadores</div>');
+  for (const l of ult) {
+    linhas.push(`<div class="sp-linha"><span></span><span style="color:${l.cor}">${l.nome}</span><span class="sp-valor">${l.valor}</span><span></span></div>`);
+  }
+  alvo.innerHTML = linhas.join("");
+}
+
+function ligarLateral() {
+  const abrir = (id: string) => {
+    document.querySelectorAll(".m-sidepanel").forEach((p) => {
+      if (p.id !== id) (p as HTMLElement).hidden = true;
+    });
+    const p = document.getElementById(id);
+    if (p) {
+      p.hidden = !p.hidden;
+      if (!p.hidden) {
+        if (id === "m-arvore-panel") renderArvore();
+        if (id === "m-dados-panel") renderDados();
+      }
+    }
+  };
+  document.querySelectorAll<HTMLElement>("[data-side]").forEach((b) => {
+    b.addEventListener("click", () => {
+      const destino = b.dataset.side;
+      if (destino === "lista") abrir("m-watch-panel");
+      else if (destino === "alertas") abrir("m-alertas-panel");
+      else if (destino === "arvore") abrir("m-arvore-panel");
+      else if (destino === "dados") abrir("m-dados-panel");
+      else if (destino === "config") {
+        const p = document.getElementById("m-config-panel");
+        if (p) p.hidden = !p.hidden;
+      }
+    });
+  });
+  document.querySelectorAll<HTMLElement>("[data-close]").forEach((b) =>
+    b.addEventListener("click", () => {
+      const p = document.getElementById(b.dataset.close || "");
+      if (p) p.hidden = true;
+    }),
+  );
+  window.setInterval(() => {
+    if (!document.getElementById("m-dados-panel")?.hidden) renderDados();
+    if (!document.getElementById("m-arvore-panel")?.hidden) renderArvore();
+  }, 700);
 }
 
 /* ---------------- watchlist (D1) ---------------- */
@@ -1122,8 +1318,52 @@ function ligarBusca() {
     void load();
   };
   document.getElementById("m-abrir")?.addEventListener("click", abrir);
-  document.getElementById("m-layout")?.addEventListener("change", (ev) => {
-    montarGrade(Number((ev.target as HTMLSelectElement).value));
+  const gradeLayout = document.getElementById("m-layout-grade");
+  const ARRAJOS: { n: number; cols: number; rows: number; rotulo: string }[] = [
+    { n: 1, cols: 1, rows: 1, rotulo: "1 gráfico" },
+    { n: 2, cols: 2, rows: 1, rotulo: "2 gráficos" },
+    { n: 2, cols: 1, rows: 2, rotulo: "2 gráficos" },
+    { n: 3, cols: 3, rows: 1, rotulo: "3 gráficos" },
+    { n: 3, cols: 2, rows: 2, rotulo: "3 gráficos" },
+    { n: 4, cols: 2, rows: 2, rotulo: "4 gráficos" },
+    { n: 5, cols: 3, rows: 2, rotulo: "5 gráficos" },
+    { n: 6, cols: 3, rows: 2, rotulo: "6 gráficos" },
+    { n: 7, cols: 4, rows: 2, rotulo: "7 gráficos" },
+    { n: 8, cols: 4, rows: 2, rotulo: "8 gráficos" },
+    { n: 9, cols: 3, rows: 3, rotulo: "9 gráficos" },
+    { n: 10, cols: 5, rows: 2, rotulo: "10 gráficos" },
+    { n: 12, cols: 4, rows: 3, rotulo: "12 gráficos" },
+    { n: 14, cols: 7, rows: 2, rotulo: "14 gráficos" },
+    { n: 16, cols: 4, rows: 4, rotulo: "16 gráficos" },
+  ];
+  const desenharGradeLayout = () => {
+    if (!gradeLayout) return;
+    gradeLayout.innerHTML = "";
+    for (const a of ARRAJOS) {
+      const b = document.createElement("button");
+      b.textContent = String(a.n);
+      b.title = `${a.rotulo} (${a.cols}×${a.rows})`;
+      const ativo = gradeLayout.dataset.n === String(a.n) && gradeLayout.dataset.cols === String(a.cols);
+      b.setAttribute("aria-pressed", String(ativo));
+      b.addEventListener("click", () => {
+        gradeLayout.dataset.n = String(a.n);
+        gradeLayout.dataset.cols = String(a.cols);
+        gradeLayout.dataset.rows = String(a.rows);
+        montarGrade(a.n, a.cols, a.rows);
+        desenharGradeLayout();
+      });
+      gradeLayout.appendChild(b);
+    }
+  };
+  document.getElementById("m-layoutbtn")?.addEventListener("click", () => {
+    const g = document.getElementById("m-layout-grid");
+    if (!g) return;
+    g.hidden = !g.hidden;
+    if (!g.hidden) desenharGradeLayout();
+  });
+  document.getElementById("m-layout-x")?.addEventListener("click", () => {
+    const g = document.getElementById("m-layout-grid");
+    if (g) g.hidden = true;
   });
   document.getElementById("m-busca")?.addEventListener("keydown", (ev) => {
     if ((ev as KeyboardEvent).key === "Enter") abrir();
@@ -1166,6 +1406,7 @@ function atualizarBarraObjeto() {
     return;
   }
   barra.hidden = false;
+  if (barraFixa) return;
   const largura = barra.offsetWidth || 300;
   const esq = Math.max(4, Math.min(caixa.x + caixa.w / 2 - largura / 2, (engine as unknown as { width: number }).width - largura - 4));
   const topo = Math.max(4, caixa.y - 40);
@@ -1190,6 +1431,87 @@ function ligarObjeto() {
     engine?.drawings.aplicarEstilo({ tracejado: v === "0" ? [] : v.split(",").map(Number) }, true);
     engine?.redesenhar();
   });
+  const opacidade = document.getElementById("ob-opacidade") as HTMLSelectElement | null;
+  opacidade?.addEventListener("change", () => {
+    engine?.drawings.aplicarEstilo({ opacidade: Number(opacidade.value) }, true);
+    engine?.redesenhar();
+  });
+  document.getElementById("ob-fill")?.addEventListener("click", () => {
+    const atual = engine?.drawings.shapes.find((x) => x.id === engine?.drawings.selected);
+    const novo = !atual?.estilo?.preenchida;
+    engine?.drawings.aplicarEstilo({ preenchida: novo }, true);
+    engine?.redesenhar();
+  });
+  document.getElementById("ob-dir")?.addEventListener("click", () => {
+    engine?.drawings.aplicarEstilo({ direita: true }, true);
+    engine?.redesenhar();
+  });
+  document.getElementById("ob-esq")?.addEventListener("click", () => {
+    engine?.drawings.aplicarEstilo({ esquerda: true }, true);
+    engine?.redesenhar();
+  });
+  document.getElementById("ob-tras")?.addEventListener("click", () => {
+    const sel = engine?.drawings.selected ?? null;
+    if (sel !== null && engine) {
+      const formas = engine.drawings.shapes;
+      const s = formas.find((x) => x.id === sel);
+      if (s) {
+        const resto = formas.filter((x) => x.id !== sel);
+        engine.drawings.shapes = [s, ...resto];
+        engine.drawings.onChange?.();
+      }
+    }
+    engine?.redesenhar();
+  });
+
+  // barra arrastável
+  const alca = document.getElementById("ob-arrastar");
+  const barra = document.getElementById("m-objbar");
+  if (alca && barra) {
+    let arrastando = false;
+    let dx = 0;
+    let dy = 0;
+    alca.addEventListener("pointerdown", (ev) => {
+      arrastando = true;
+      barraFixa = true;
+      const r = barra.getBoundingClientRect();
+      dx = ev.clientX - r.left;
+      dy = ev.clientY - r.top;
+      barra.setPointerCapture(ev.pointerId);
+      alca.style.cursor = "grabbing";
+      ev.preventDefault();
+    });
+    alca.addEventListener("pointermove", (ev) => {
+      if (!arrastando) return;
+      const pai = barra.parentElement?.getBoundingClientRect();
+      if (!pai) return;
+      const x = Math.max(2, Math.min(pai.width - barra.offsetWidth - 2, ev.clientX - pai.left - dx));
+      const y = Math.max(2, Math.min(pai.height - barra.offsetHeight - 2, ev.clientY - pai.top - dy));
+      barra.style.left = `${x}px`;
+      barra.style.top = `${y}px`;
+    });
+    const soltar = () => {
+      arrastando = false;
+      alca.style.cursor = "grab";
+      try {
+        localStorage.setItem("chartix:objbar", JSON.stringify({ left: barra.style.left, top: barra.style.top }));
+      } catch {
+        /* modo privado */
+      }
+    };
+    alca.addEventListener("pointerup", soltar);
+    alca.addEventListener("pointercancel", soltar);
+    try {
+      const pos = JSON.parse(localStorage.getItem("chartix:objbar") || "null") as { left: string; top: string } | null;
+      if (pos?.left) {
+        barra.style.left = pos.left;
+        barra.style.top = pos.top;
+      }
+    } catch {
+      /* posição padrão */
+    }
+  }
+
   const acao = (id: string, fn: () => void) => document.getElementById(id)?.addEventListener("click", () => { fn(); engine?.redesenhar(); atualizarBarraObjeto(); });
   acao("ob-lock", () => engine?.drawings.alternarBloqueio());
   acao("ob-hide", () => engine?.drawings.alternarOculto());
@@ -1243,13 +1565,39 @@ if (canvas) {
     salvarDesenhos(engine!.drawings.serialize());
   };
   paineis = [engine];
+  engine.aoDuploClique = (idObjeto) => {
+    const painel = document.getElementById("m-config-panel");
+    if (painel) painel.hidden = false;
+    const alvo = idObjeto !== null ? "desenho" : "indicadores";
+    document.querySelectorAll<HTMLButtonElement>(".cfg-tab").forEach((b) =>
+      b.setAttribute("aria-pressed", String(b.dataset.cfg === alvo)),
+    );
+    document.querySelectorAll<HTMLElement>(".cfg-body").forEach((p) => {
+      p.hidden = p.dataset.pane !== alvo;
+    });
+    if (idObjeto !== null) {
+      const d = engine?.drawings;
+      if (d) d.selected = idObjeto;
+      engine?.redesenhar();
+      atualizarBarraObjeto();
+    }
+  };
+  engine.aoMudarJanela = () => {
+    const principal = engine;
+    if (!principal || !sync.clock) return;
+    const barras = principal.barrasVisiveis;
+    const off = principal.deslocamento;
+    for (const p of paineis) if (p !== principal) p.definirJanela(off, barras);
+  };
   (window as unknown as { __chartix: ChartEngine }).__chartix = engine;
   bind();
   ligarConfig();
   ligarAlertas();
   ligarLayouts();
   ligarMtf();
+  ligarSync();
   renderTfBar();
+  ligarLateral();
   ligarObjeto();
   ligarWatchlist();
   ligarBusca();

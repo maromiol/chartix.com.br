@@ -54,6 +54,8 @@ export class ChartEngine {
   private mouse: { x: number; y: number } | null = null;
   private dragging = false;
   private ancoraAtiva: number | null = null;
+  public aoMudarJanela?: () => void;
+  public aoDuploClique?: (idObjeto: number | null) => void;
   private dragX = 0;
   private dragOffset = 0;
   private opt: Required<EngineOptions>;
@@ -152,6 +154,25 @@ export class ChartEngine {
     this.setEma(periodos.map((period, i) => ({ period, color: cores[i % cores.length] })));
   }
 
+  /** legenda de indicadores (janela de dados) para o índice informado */
+  legenda(indice?: number): { nome: string; valor: string; cor: string }[] {
+    const i = indice ?? this.data.length - 1;
+    const out: { nome: string; valor: string; cor: string }[] = [];
+    const fmtV = (v: number | null | undefined) => (v === null || v === undefined ? "∅" : fmt(v));
+    for (const serie of this.emas) {
+      const v = serie.values[i];
+      out.push({ nome: `EMA ${serie.period}`, valor: fmtV(v), cor: serie.color });
+    }
+    if (this.sub === "rsi") {
+      out.push({ nome: `RSI ${this.rsiPeriodo}`, valor: fmtV(this.rsiVals[i]), cor: "#a78bfa" });
+    }
+    const candle = this.data[i];
+    if (candle) {
+      out.push({ nome: "Volume", valor: candle.volume >= 1000 ? `${(candle.volume / 1000).toFixed(2)} K` : candle.volume.toFixed(2), cor: "#64748b" });
+    }
+    return out;
+  }
+
   /** caixa (em px de CSS) do desenho selecionado, para a barra flutuante */
   caixaSelecao(): { x: number; y: number; w: number; h: number } | null {
     const d = this.drawings;
@@ -191,6 +212,13 @@ export class ChartEngine {
 
   get deslocamento() {
     return this.offset;
+  }
+
+  /** alinha a janela (offset/barras) de outro painel */
+  definirJanela(offset: number, barras: number) {
+    this.bars = clamp(barras, 20, Math.max(20, this.data.length));
+    this.offset = clamp(offset, 0, Math.max(0, this.data.length - this.bars));
+    this.draw();
   }
 
   setEscala(modo: "linear" | "log" | "percent") {
@@ -902,10 +930,12 @@ export class ChartEngine {
       }
     };
 
-    c.ondblclick = () => {
-      this.escalaFixa = null;
-      this.opt.autoEscala = true;
-      this.reset();
+    c.ondblclick = (ev) => {
+      const rect = c.getBoundingClientRect();
+      const x = ev.clientX - rect.left;
+      const y = ev.clientY - rect.top;
+      const alvo = this.drawings.objetosEm(x, y, this.geo());
+      this.aoDuploClique?.(alvo);
     };
 
     c.onpointerdown = (ev) => {

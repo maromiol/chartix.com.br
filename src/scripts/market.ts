@@ -145,6 +145,12 @@ export async function fetchCandles(
 ): Promise<Candle[]> {
   assertCandleLimit(limit);
 
+  const custom = decomporTf(String(interval));
+  if (custom) {
+    const base = await fetchCandles(symbol, custom.base as Timeframe, limit * custom.fator, signal);
+    return agregarCandles(base, custom.fator);
+  }
+
   const url = `${API}/klines?symbol=${encodeURIComponent(symbol)}&interval=${encodeURIComponent(interval)}&limit=${limit}`;
   const res = await fetch(
     url,
@@ -158,6 +164,55 @@ export async function fetchCandles(
   }
 
   return payload.map((row, index) => parseCandle(row, index));
+}
+
+/**
+ * Timeframes personalizados: a Binance só serve a lista padrão.
+ * Para um intervalo próprio (ex.: 45m, 10m, 2d), buscamos a base e agregamos no cliente.
+ */
+const PADRAO_TF = new Set(["1m", "3m", "5m", "15m", "30m", "1h", "2h", "4h", "6h", "8h", "12h", "1d", "3d", "1w", "1M"]);
+
+export interface TfCustoma {
+  base: string;
+  fator: number;
+  rotulo: string;
+}
+
+export function decomporTf(tf: string): TfCustoma | null {
+  if (PADRAO_TF.has(tf)) return null;
+  const m = /^(\d+)(m|h|d|w)$/.exec(tf);
+  if (!m) return null;
+  const n = Number(m[1]);
+  const unidade = m[2];
+  const minutos = unidade === "m" ? n : unidade === "h" ? n * 60 : unidade === "d" ? n * 1440 : n * 10080;
+  // escolhe a maior base padrão que divide o intervalo
+  const candidatas: [string, number][] = [
+    ["1M", 43200], ["1w", 10080], ["1d", 1440], ["12h", 720], ["8h", 480], ["6h", 360],
+    ["4h", 240], ["2h", 120], ["1h", 60], ["30m", 30], ["15m", 15], ["5m", 5], ["3m", 3], ["1m", 1],
+  ];
+  for (const [base, min] of candidatas) {
+    if (minutos > min && minutos % min === 0) return { base, fator: minutos / min, rotulo: tf };
+  }
+  return null;
+}
+
+/** agrega candles de uma base em blocos de `fator` */
+export function agregarCandles(base: Candle[], fator: number): Candle[] {
+  if (fator <= 1) return base;
+  const out: Candle[] = [];
+  for (let i = 0; i + fator <= base.length; i += fator) {
+    const bloco = base.slice(i, i + fator);
+    const ultimo = bloco[bloco.length - 1];
+    out.push({
+      time: bloco[0].time,
+      open: bloco[0].open,
+      high: Math.max(...bloco.map((c) => c.high)),
+      low: Math.min(...bloco.map((c) => c.low)),
+      close: ultimo.close,
+      volume: bloco.reduce((a, c) => a + c.volume, 0),
+    });
+  }
+  return out;
 }
 
 export interface Ticker {
