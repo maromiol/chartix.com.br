@@ -59,7 +59,7 @@ export interface DeslocamentoTemporal {
  * Calcula a quantidade pela regra de risco.
  *
  * Fórmula: `q = floor((capital * riscoPercentual / 100) / |entrada - stop|)`.
- * O arredondamento é para baixo, em unidades inteiras, para nunca ultrapassar
+ * Por padrão o arredondamento é para baixo, em unidades inteiras, para nunca ultrapassar
  * o risco autorizado. Retorna 0 se o risco não for positivo ou o stop for
  * inválido (igual à entrada ou preço não finito).
  */
@@ -68,12 +68,16 @@ export function tamanhoPosicao(
   riscoPercentual: number,
   precoEntrada: number,
   precoStop: number,
+  fracionario = false,
 ): number {
   if (![capital, riscoPercentual, precoEntrada, precoStop].every(Number.isFinite)) return 0;
   if (capital <= 0 || riscoPercentual <= 0 || precoEntrada <= 0 || precoStop <= 0) return 0;
   const riscoPorUnidade = Math.abs(precoEntrada - precoStop);
   if (riscoPorUnidade === 0) return 0;
-  return Math.floor((capital * (riscoPercentual / 100)) / riscoPorUnidade);
+  const quantidade = (capital * (riscoPercentual / 100)) / riscoPorUnidade;
+  // por padrão arredonda para baixo em unidades inteiras; com `fracionario`
+  // devolve a fração exata (necessário em cripto, onde se compra fração).
+  return fracionario ? quantidade : Math.floor(quantidade);
 }
 
 /**

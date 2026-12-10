@@ -1539,7 +1539,7 @@ function ligarObjeto() {
 import { validarSerie, detectarDuplicatas, medirAtraso as medirAtrasoDados } from "./qualidade-dados";
 import { volumeProfile, cumulativeDelta, deltaDeVela } from "./orderflow";
 import { executarScreener } from "./screener";
-import { sharpe, sortino, expectancy, payoff, recoveryFactor, exposicaoAoMercado, duracaoMedia, curvaDeCapital, drawdownMaximo } from "./gestao-risco";
+import { sharpe, sortino, expectancy, payoff, recoveryFactor, exposicaoAoMercado, duracaoMedia, curvaDeCapital, drawdownMaximo, tamanhoPosicao } from "./gestao-risco";
 
 function seloQualidade() {
   if (!candles.length) return "";
@@ -1643,6 +1643,60 @@ function ligarIntegracoes() {
   document.getElementById("sc-rodar")?.addEventListener("click", () => void rodarScreener());
 }
 
+
+
+/* ---------------- painel de gestão de risco ---------------- */
+function calcularRiscoPainel() {
+  const corpo = document.getElementById("rk-corpo");
+  const status = document.getElementById("rk-status");
+  if (!corpo) return;
+  const capital = Number((document.getElementById("rk-capital") as HTMLInputElement | null)?.value || 0);
+  const riscoPct = Number((document.getElementById("rk-risco") as HTMLInputElement | null)?.value || 0);
+  const entrada = Number((document.getElementById("rk-entrada") as HTMLInputElement | null)?.value || 0);
+  const stop = Number((document.getElementById("rk-stop") as HTMLInputElement | null)?.value || 0);
+  const alvo = Number((document.getElementById("rk-alvo") as HTMLInputElement | null)?.value || 0);
+  if (!entrada || !stop) {
+    corpo.innerHTML = "<div>informe entrada e stop</div>";
+    if (status) status.textContent = "";
+    return;
+  }
+  const fracionario = Boolean((document.getElementById("rk-fracionario") as HTMLInputElement | null)?.checked);
+  const tamanho = tamanhoPosicao(capital, riscoPct, entrada, stop, fracionario);
+  const riscoUnit = Math.abs(entrada - stop);
+  const razaoR = riscoUnit ? Math.abs(alvo - entrada) / riscoUnit : 0;
+  corpo.innerHTML = `
+    <div><b>${tamanho.toFixed(6)}</b>unidades</div>
+    <div><b>${(tamanho * entrada).toFixed(2)}</b>valor da posição</div>
+    <div><b>${(tamanho * riscoUnit).toFixed(2)}</b>risco em US$</div>
+    <div><b>${razaoR.toFixed(2)}</b>R:R</div>
+    <div><b>${(alvo ? (tamanho * Math.abs(alvo - entrada)).toFixed(2) : "—")}</b>ganho potencial</div>`;
+  if (status) status.textContent = `${capital.toFixed(0)} US$ · risco ${riscoPct}%`;
+}
+
+function ligarPainelRisco() {
+  document.getElementById("m-risco")?.addEventListener("click", () => {
+    const p = document.getElementById("m-risco-panel");
+    if (!p) return;
+    p.hidden = !p.hidden;
+    if (!p.hidden) {
+      const entrada = document.getElementById("rk-entrada") as HTMLInputElement | null;
+      if (entrada && !entrada.value && candles.length) {
+        entrada.value = String(candles[candles.length - 1].close);
+        const stop = document.getElementById("rk-stop") as HTMLInputElement | null;
+        if (stop && !stop.value) stop.value = (Number(entrada.value) * 0.98).toFixed(2);
+        const alvo = document.getElementById("rk-alvo") as HTMLInputElement | null;
+        if (alvo && !alvo.value) alvo.value = (Number(entrada.value) * 1.04).toFixed(2);
+      }
+      calcularRiscoPainel();
+    }
+  });
+  document.getElementById("rk-calcular")?.addEventListener("click", calcularRiscoPainel);
+  ["rk-capital", "rk-risco", "rk-entrada", "rk-stop", "rk-alvo"].forEach((id) => {
+    document.getElementById(id)?.addEventListener("input", calcularRiscoPainel);
+  });
+}
+
+
 if (canvas) {
   engine = new ChartEngine(canvas, { volume: true });
   engine.drawings.onToolChange = (t) => {
@@ -1684,6 +1738,7 @@ if (canvas) {
   ligarAlertas();
   ligarLayouts();
   ligarMtf();
+  ligarPainelRisco();
   ligarSync();
   renderTfBar();
   ligarLateral();
