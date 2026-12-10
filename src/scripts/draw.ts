@@ -1,6 +1,6 @@
 /**
  * Camada de desenho do motor Chartix — conjunto completo.
- * Cada ferramenta declara quantos pontos precisa (1, 2, 3, 5 ou livre).
+ * Cada ferramenta declara quantos pontos precisa (1 a 5 ou livre).
  * Render em canvas puro, sem biblioteca de terceiros.
  *
  * Ferramentas de paridade com o TradingView (22 medidas) implementadas aqui:
@@ -14,6 +14,7 @@
  * Rótulos e textos em PT-BR.
  */
 
+import { padraoXABCD, lequeFibonacci } from "./ferramentas-set2.ts";
 import {
   bezierQuadratica,
   distanciaPolyline,
@@ -76,7 +77,10 @@ export type Tool =
   | "rotrect"
   | "bezier"
   | "elliott"
-  | "ellcorr";
+  | "ellcorr"
+  | "xabcd"
+  | "gannbox"
+  | "fibfan";
 
 export interface Pt {
   t: number;
@@ -129,6 +133,7 @@ const PONTOS: Record<Exclude<Tool, "none">, number> = {
   gannfan: 2, fibchan: 3, fibtime: 2,
   rotrect: 3, bezier: 3,
   elliott: 5, ellcorr: 3,
+  xabcd: 4, gannbox: 2, fibfan: 2,
 };
 
 /** todas as ferramentas que podem virar um Shape (para validar a persistência) */
@@ -583,6 +588,44 @@ export class Drawings {
         const pts = s.pts.map((_, i) => tela(i)).filter((p): p is Ponto2D => p !== null);
         if (pts.length < 3) return null;
         return distanciaPolyline(pts, x, y) < 8;
+      }
+
+      case "xabcd": {
+        if (s.pts.length < 4) return null;
+        const padrao = padraoXABCD(s.pts.map((p) => ({ t: p.t, p: p.p })));
+        if (!padrao) return null;
+        const pontos = [padrao.X, padrao.A, padrao.B, padrao.C, padrao.D].map((a) => {
+          const px = g.xOfTime(a.t);
+          return px === null ? null : { x: px, y: g.yOfPrice(a.p) };
+        });
+        if (pontos.some((p) => p === null)) return null;
+        return distanciaPolyline(pontos as Ponto2D[], x, y) < 7;
+      }
+
+      case "fibfan": {
+        const a = tela(0), b = tela(1);
+        if (!a || !b) return null;
+        const linhas = lequeFibonacci({ t: s.pts[0].t, p: s.pts[0].p }, { t: s.pts[1].t, p: s.pts[1].p });
+        const tFim = g.timeAtX(g.plotW);
+        return linhas.some((ln) => {
+          const pFim = s.pts[0].p + ln.inclinacao * (tFim - s.pts[0].t);
+          const yFim = g.yOfPrice(pFim);
+          return distanciaSegmento(x, y, a.x, a.y, g.plotW, yFim) < 6;
+        });
+      }
+
+      case "gannbox": {
+        const a = tela(0), b = tela(1);
+        if (!a || !b) return null;
+        const c1 = { x: b.x, y: a.y };
+        const c2 = { x: b.x, y: b.y };
+        const c3 = { x: a.x, y: b.y };
+        return (
+          distanciaSegmento(x, y, a.x, a.y, c1.x, c1.y) < 6 ||
+          distanciaSegmento(x, y, c1.x, c1.y, c2.x, c2.y) < 6 ||
+          distanciaSegmento(x, y, c2.x, c2.y, c3.x, c3.y) < 6 ||
+          distanciaSegmento(x, y, c3.x, c3.y, a.x, a.y) < 6
+        );
       }
 
       default:
@@ -1146,6 +1189,63 @@ export class Drawings {
           .filter((p): p is { x: number; y: number } => p.x !== null);
         ctx.beginPath();
         pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+        ctx.stroke();
+        break;
+      }
+
+      case "xabcd": {
+        if (s.pts.length < 4) break;
+        const padrao = padraoXABCD(s.pts.map((p) => ({ t: p.t, p: p.p })));
+        if (!padrao) break;
+        const tela = (a: { t: number; p: number }) => ({ x: g.xOfTime(a.t), y: g.yOfPrice(a.p) });
+        const pontos = [padrao.X, padrao.A, padrao.B, padrao.C, padrao.D].map(tela);
+        if (pontos.some((p) => p.x === null)) break;
+        ctx.beginPath();
+        pontos.forEach((p, i) => (i ? ctx.lineTo(p.x as number, p.y) : ctx.moveTo(p.x as number, p.y)));
+        ctx.stroke();
+        ["X", "A", "B", "C", "D"].forEach((rot, i) => {
+          const p = pontos[i];
+          tag(ctx, rot, (p.x as number) + 6, p.y - 6, cor);
+        });
+        tag(ctx, `razão AB/BC ${padrao.razao.toFixed(3)}`, pontos[0].x as number, pontos[0].y - 18, cor);
+        break;
+      }
+
+      case "fibfan": {
+        if (x[1] === null) break;
+        const base = { t: s.pts[0].t, p: s.pts[0].p };
+        const angulo = { t: s.pts[1].t, p: s.pts[1].p };
+        const linhas = lequeFibonacci(base, angulo);
+        const tFim = g.timeAtX(g.plotW);
+        for (const ln of linhas) {
+          const pFim = base.p + ln.inclinacao * (tFim - base.t);
+          const yFim = g.yOfPrice(pFim);
+          ctx.beginPath();
+          ctx.moveTo(x[0] as number, y0);
+          ctx.lineTo(g.plotW, yFim);
+          ctx.stroke();
+          tag(ctx, `${(ln.nivel * 100).toFixed(1)}%`, g.plotW - 58, yFim - 4, cor);
+        }
+        break;
+      }
+
+      case "gannbox": {
+        if (x[1] === null) break;
+        const t0 = s.pts[0].t;
+        const t1 = s.pts[1].t;
+        const p0 = s.pts[0].p;
+        const p1 = s.pts[1].p;
+        const canto = (t: number, p: number) => ({ x: g.xOfTime(t), y: g.yOfPrice(p) });
+        const c1 = canto(t1, p0);
+        const c2 = canto(t1, p1);
+        const c3 = canto(t0, p1);
+        if ([c1.x, c2.x, c3.x].some((v) => v === null)) break;
+        ctx.beginPath();
+        ctx.moveTo(x[0] as number, y0);
+        ctx.lineTo(c1.x as number, c1.y);
+        ctx.lineTo(c2.x as number, c2.y);
+        ctx.lineTo(c3.x as number, c3.y);
+        ctx.closePath();
         ctx.stroke();
         break;
       }

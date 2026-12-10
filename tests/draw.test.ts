@@ -181,7 +181,7 @@ test("o catálogo cobre as 22 ferramentas medidas do TradingView", () => {
 test("cada ferramenta nova tem rótulo em PT-BR e número de pontos válido", () => {
   for (const f of FERRAMENTAS_NOVAS) {
     assert.ok(f.rotulo.length > 3, `rótulo curto: ${f.id}`);
-    assert.ok(f.pontos === 1 || f.pontos === 2 || f.pontos === 3 || f.pontos === 5, `pontos inválidos: ${f.id}`);
+    assert.ok([1, 2, 3, 4, 5].includes(f.pontos), `pontos inválidos: ${f.id}`);
     assert.equal(rotuloFerramenta(f.id), f.rotulo);
   }
 });

@@ -335,11 +335,14 @@ export const FERRAMENTAS_NOVAS: ItemFerramenta[] = [
   { id: "regressao", rotulo: "Tendência de regressão", pontos: 3, grupo: "Previsão e medição" },
   { id: "vprofile", rotulo: "Perfil de volume (faixa fixa)", pontos: 2, grupo: "Previsão e medição" },
   { id: "gannfan", rotulo: "Leque de Gann", pontos: 2, grupo: "Gann e Fibonacci" },
+  { id: "gannbox", rotulo: "Caixa de Gann", pontos: 2, grupo: "Gann e Fibonacci" },
+  { id: "fibfan", rotulo: "Leque de Fibonacci", pontos: 2, grupo: "Gann e Fibonacci" },
   { id: "fibchan", rotulo: "Canal de Fibonacci", pontos: 3, grupo: "Gann e Fibonacci" },
   { id: "fibtime", rotulo: "Zona de tempo de Fibonacci", pontos: 2, grupo: "Gann e Fibonacci" },
   { id: "rotrect", rotulo: "Retângulo rotacionado", pontos: 3, grupo: "Formas geométricas" },
   { id: "bezier", rotulo: "Curva de Bézier", pontos: 3, grupo: "Formas geométricas" },
   { id: "elliott", rotulo: "Onda de Elliott (impulso)", pontos: 5, grupo: "Padrões" },
+  { id: "xabcd", rotulo: "Padrão XABCD", pontos: 4, grupo: "Padrões" },
   { id: "ellcorr", rotulo: "Onda de Elliott (correção)", pontos: 3, grupo: "Padrões" },
 ];
 
