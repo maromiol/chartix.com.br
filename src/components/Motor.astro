@@ -15,39 +15,8 @@
       </div>
       <div class="motor-group" id="m-tfs"></div>
       <div class="motor-group">
-        <select id="m-tool" class="m-select" aria-label="Ferramenta de desenho">
-          <option value="none">Cursor</option>
-          <optgroup label="Linhas">
-            <option value="trend">Linha de tendência</option>
-            <option value="ray">Raio</option>
-            <option value="hray">Raio horizontal</option>
-            <option value="hline">Linha horizontal</option>
-            <option value="vline">Linha vertical</option>
-            <option value="cross">Linha cruzada</option>
-          </optgroup>
-          <optgroup label="Canais e estruturas">
-            <option value="channel">Canal paralelo</option>
-            <option value="pitchfork">Pitchfork</option>
-            <option value="triangle">Triângulo</option>
-          </optgroup>
-          <optgroup label="Formas">
-            <option value="rect">Retângulo</option>
-            <option value="ellipse">Elipse</option>
-            <option value="brush">Traço livre</option>
-          </optgroup>
-          <optgroup label="Fibonacci">
-            <option value="fib">Retração de Fibonacci</option>
-            <option value="fibext">Extensão de Fibonacci</option>
-          </optgroup>
-          <optgroup label="Anotação e medição">
-            <option value="arrow">Seta</option>
-            <option value="text">Texto</option>
-            <option value="measure">Medição</option>
-            <option value="pos">Posição (entrada/stop/alvo)</option>
-          </optgroup>
-        </select>
-        <button class="m-btn" id="m-undo" title="Desfazer (Ctrl+Z)">Desfazer</button>
-        <button class="m-btn" id="m-clear" title="Limpar desenhos deste ativo">Limpar</button>
+        <button class="m-btn" id="m-toolbtn" aria-pressed="false">Ferramentas ▾</button>
+        <select id="m-tool" hidden></select>
       </div>
       <div class="motor-group">
         <button class="m-btn" id="m-replay" aria-pressed="false">Replay</button>
@@ -72,6 +41,11 @@
       </div>
       <span class="motor-status" id="m-status">carregando…</span>
     </div>
+    <div class="m-toolbar" id="m-toolbar" hidden>
+      <div class="m-toolbar-cab">Ferramentas <button id="m-toolbar-x" title="Fechar">✕</button></div>
+      <div class="m-toolbar-corpo" id="m-toolbar-corpo"></div>
+    </div>
+
     <div class="motor-ohlc" id="m-ohlc">
       <span><i>A</i> <b id="oh-open">—</b></span>
       <span><i>M</i> <b id="oh-high">—</b></span>
@@ -350,6 +324,21 @@
     font-size: 0.72rem;
     color: var(--text-dim);
   }
+  .m-toolbar {
+    position: absolute; z-index: 8; left: 8px; top: 56px; width: 232px; max-height: 70%;
+    background: #0f1420; border: 1px solid var(--border); border-radius: 8px; overflow: hidden;
+    box-shadow: 0 14px 40px rgba(0,0,0,.5); font-family: var(--mono); font-size: .74rem;
+  }
+  .m-toolbar-cab { display: flex; justify-content: space-between; align-items: center; padding: 6px 8px; background: #131a28; color: var(--text); border-bottom: 1px solid var(--border); }
+  .m-toolbar-cab button { background: none; border: 0; color: var(--text-dim); cursor: pointer; }
+  .m-toolbar-corpo { overflow-y: auto; max-height: calc(70vh - 40px); padding: 4px; }
+  .m-tg { margin-bottom: 2px; }
+  .m-tg > button { width: 100%; text-align: left; background: none; border: 0; color: #cbd5e1; padding: 5px 6px; cursor: pointer; border-radius: 5px; font-family: var(--mono); font-size: .72rem; }
+  .m-tg > button:hover { background: rgba(41,98,255,.12); }
+  .m-tg-itens { display: flex; flex-direction: column; }
+  .m-tg-itens button { text-align: left; background: none; border: 0; color: var(--text-dim); padding: 3px 16px; cursor: pointer; font-family: var(--mono); font-size: .7rem; }
+  .m-tg-itens button:hover { color: #e2e8f0; background: rgba(41,98,255,.08); }
+  .m-tg-itens button[aria-pressed="true"] { color: #7aa2ff; }
   .motor-ohlc {
     display: flex; gap: 14px; align-items: center; padding: 4px 12px;
     font-family: var(--mono); font-size: .72rem; color: var(--text-dim);

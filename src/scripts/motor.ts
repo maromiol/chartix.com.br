@@ -132,6 +132,16 @@ function bind() {
   const toolSel = document.getElementById("m-tool") as HTMLSelectElement | null;
   toolSel?.addEventListener("change", () => engine?.setTool(toolSel.value as Tool));
 
+  document.getElementById("m-toolbtn")?.addEventListener("click", () => {
+    const p = document.getElementById("m-toolbar");
+    if (p) p.hidden = !p.hidden;
+  });
+  document.getElementById("m-toolbar-x")?.addEventListener("click", () => {
+    const p = document.getElementById("m-toolbar");
+    if (p) p.hidden = true;
+  });
+  montarBarraFerramentas();
+
   document.getElementById("m-undo")?.addEventListener("click", () => engine?.undoDrawing());
   document.getElementById("m-clear")?.addEventListener("click", () => {
     engine?.clearDrawings();
@@ -925,6 +935,96 @@ function montarGrade(n: number) {
   for (const p of paineis) aplicarOpcoesEm(p);
 }
 
+/* ---------------- barra de ferramentas por grupos (padrão TV) ---------------- */
+const GRUPOS_FERRAMENTAS: { nome: string; itens: { id: string; rotulo: string }[] }[] = [
+  { nome: "Cursores", itens: [{ id: "none", rotulo: "Cursor" }, { id: "cross", rotulo: "Cruz" }] },
+  {
+    nome: "Ferramentas de tendência",
+    itens: [
+      { id: "trend", rotulo: "Linha de tendência" },
+      { id: "ray", rotulo: "Raio" },
+      { id: "hray", rotulo: "Raio horizontal" },
+      { id: "hline", rotulo: "Linha horizontal" },
+      { id: "vline", rotulo: "Linha vertical" },
+      { id: "channel", rotulo: "Canal paralelo" },
+    ],
+  },
+  {
+    nome: "Gann e Fibonacci",
+    itens: [
+      { id: "fib", rotulo: "Retração de Fibonacci" },
+      { id: "fibext", rotulo: "Extensão de Fibonacci" },
+    ],
+  },
+  {
+    nome: "Padrões",
+    itens: [
+      { id: "triangle", rotulo: "Triângulo" },
+      { id: "pitchfork", rotulo: "Pitchfork" },
+    ],
+  },
+  {
+    nome: "Previsão e medição",
+    itens: [
+      { id: "pos", rotulo: "Posição (risco/retorno)" },
+      { id: "measure", rotulo: "Medir" },
+      { id: "arrow", rotulo: "Seta" },
+    ],
+  },
+  {
+    nome: "Formas geométricas",
+    itens: [
+      { id: "rect", rotulo: "Retângulo" },
+      { id: "ellipse", rotulo: "Elipse" },
+    ],
+  },
+  {
+    nome: "Anotação",
+    itens: [
+      { id: "text", rotulo: "Texto" },
+      { id: "brush", rotulo: "Pincel" },
+    ],
+  },
+];
+
+function selecionarFerramenta(id: string) {
+  engine?.setTool(id as Tool);
+  if (engine) engine.redesenhar();
+  document.querySelectorAll<HTMLElement>(".m-tg-itens button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.tool === id)));
+  const painel = document.getElementById("m-toolbar");
+  if (painel && id !== "none") painel.hidden = true;
+}
+
+function montarBarraFerramentas() {
+  const corpo = document.getElementById("m-toolbar-corpo");
+  if (!corpo) return;
+  corpo.innerHTML = "";
+  for (const g of GRUPOS_FERRAMENTAS) {
+    const div = document.createElement("div");
+    div.className = "m-tg";
+    const cab = document.createElement("button");
+    cab.textContent = `▸ ${g.nome}`;
+    const itens = document.createElement("div");
+    itens.className = "m-tg-itens";
+    itens.hidden = true;
+    cab.addEventListener("click", () => {
+      itens.hidden = !itens.hidden;
+      cab.textContent = `${itens.hidden ? "▸" : "▾"} ${g.nome}`;
+    });
+    for (const it of g.itens) {
+      const b = document.createElement("button");
+      b.dataset.tool = it.id;
+      b.textContent = it.rotulo;
+      b.setAttribute("aria-pressed", "false");
+      b.addEventListener("click", () => selecionarFerramenta(it.id));
+      itens.appendChild(b);
+    }
+    div.appendChild(cab);
+    div.appendChild(itens);
+    corpo.appendChild(div);
+  }
+}
+
 /* ---------------- watchlist (D1) ---------------- */
 type ItemLista = { simbolo: string; ordem: number };
 
@@ -1137,6 +1237,7 @@ if (canvas) {
   engine.drawings.onToolChange = (t) => {
     const sel = document.getElementById("m-tool") as HTMLSelectElement | null;
     if (sel) sel.value = t;
+    document.querySelectorAll<HTMLElement>(".m-tg-itens button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.tool === t)));
   };
   engine.drawings.onChange = () => {
     salvarDesenhos(engine!.drawings.serialize());
