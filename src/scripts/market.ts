@@ -397,7 +397,8 @@ export function fmtPrice(v: number): string {
 export function fmtPct(v: number): string {
   if (!Number.isFinite(v)) return "—";
   const sign = v > 0 ? "+" : "";
-  return `${sign}${v.toFixed(PERCENT_DECIMALS)}%`;
+  const num = v.toFixed(PERCENT_DECIMALS).replace(".", ",");
+  return `${sign}${num}%`;
 }
 
 export function fmtCompact(v: number): string {

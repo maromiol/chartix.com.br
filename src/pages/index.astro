@@ -9,36 +9,40 @@ import Base from "../layouts/Base.astro";
   <section class="section hero" style="--h: 1">
     <div class="wrap hero-grid">
       <div class="hero-copy">
-        <span class="eyebrow"><span class="dot"></span>Astro · GitHub · Cloudflare Pages</span>
-        <h1>Análise gráfica <span class="hl">sem servidor</span> e sem mensalidade.</h1>
+        <span class="eyebrow"><span class="dot"></span>Canvas próprio · WebSocket Binance · Banco na borda</span>
+        <h1>Gráfico de verdade, rodando <span class="hl">no seu navegador</span>.</h1>
         <p class="lede">
           Um terminal que abre candles, indicadores e tempo real direto no navegador — com motor
           gráfico em canvas próprio. O código mora no GitHub; a Cloudflare publica em 300+ cidades.
-          Não existe máquina ligada, não existe fatura de hospedagem.
+          Não há máquina sua para manter, nem fatura de hospedagem.
         </p>
         <div class="hero-actions">
-          <a class="btn btn-primary" href="/chart">Abrir o gráfico</a>
-          <a class="btn btn-ghost" href="#sem-hospedagem">Ver como é publicado</a>
+          <a class="btn btn-primary" href="/chart">Abrir o terminal</a>
+          <a class="btn btn-ghost" href="#capacidades">Ver recursos medidos</a>
         </div>
         <p class="hero-note">
           Dados públicos da Binance, buscados pelo seu navegador: <code>api.binance.com</code>.
-          Hoje: cripto. B3, ações e derivados entram depois — e só entram quando a fonte entregar.
+          Hoje: cripto. B3, ações e derivados entram assim que houver fonte confiável e em tempo real.
         </p>
       </div>
 
-      <div class="live-card" aria-label="Gráfico ao vivo do BTC">
+      <div class="live-card" aria-label="Cotação ao vivo do BTCUSDT">
         <div class="live-head">
-          <div class="pair">BTC/USDT <small>1H</small></div>
-          <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap">
-            <span class="price" id="hero-price">—</span>
-            <span class="chg flat" id="hero-chg">—</span>
-          </div>
+          <div class="pair">BTCUSDT <small>1h</small></div>
+          <span class="chg flat" id="hero-chg">—</span>
         </div>
-        <div id="hero-chart" role="img" aria-label="Candles do BTC/USDT no gráfico de 1 hora"></div>
+        <span class="price" id="hero-price">—</span>
+        <canvas id="hero-chart" class="hero-canvas" aria-label="Mini-gráfico de candles BTCUSDT em 1 hora, desenhado pelo motor do Chartix"></canvas>
         <div class="live-foot">
           <span id="hero-msg">Conectando à Binance…</span>
           <span id="hero-vol"></span>
         </div>
+        <ul class="lc-list">
+          <li><span>Motor gráfico</span><b>canvas próprio</b></li>
+          <li><span>Ferramentas</span><b>20</b></li>
+          <li><span>Indicadores</span><b>11</b></li>
+          <li><span>Gráficos simultâneos</span><b>até 16</b></li>
+        </ul>
       </div>
     </div>
   </section>
@@ -54,12 +58,12 @@ import Base from "../layouts/Base.astro";
         <div class="l">indicadores com fórmula e teste de referência</div>
       </div>
       <div class="stat">
-        <div class="n">16</div>
+        <div class="n">até 16</div>
         <div class="l">gráficos simultâneos com sincronização</div>
       </div>
       <div class="stat">
         <div class="n">0</div>
-        <div class="l">servidores necessários para publicar este site</div>
+        <div class="l">servidores próprios para manter o site</div>
       </div>
     </div>
   </section>
@@ -227,12 +231,13 @@ import Base from "../layouts/Base.astro";
             Sem cadastro, sem instalação.
           </p>
         </div>
-        <a class="btn btn-primary" href="/chart">Abrir o gráfico ao vivo</a>
+        <a class="btn btn-primary" href="/chart">Abrir o terminal</a>
       </div>
     </div>
   </section>
 
   <script>
     import "../scripts/hero";
+    import "../scripts/heroChart";
   </script>
 </Base>

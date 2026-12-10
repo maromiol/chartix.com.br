@@ -1,14 +1,9 @@
-import { createChart, type IChartApi, type ISeriesApi, type UTCTimestamp } from "lightweight-charts";
-import { WS, fetchCandles, fetchTicker, fmtPct, fmtPrice, type Candle } from "./market";
+import { WS, fetchTicker, fmtPct, fmtPrice } from "./market";
 
-const el = document.getElementById("hero-chart") as HTMLElement | null;
 const priceEl = document.getElementById("hero-price");
 const chgEl = document.getElementById("hero-chg");
 const volEl = document.getElementById("hero-vol");
 const msgEl = document.getElementById("hero-msg");
-
-let chart: IChartApi | null = null;
-let series: ISeriesApi<"Candlestick"> | null = null;
 
 function paintPrice(last: number) {
   if (priceEl) priceEl.textContent = `US$ ${fmtPrice(last)}`;
@@ -22,7 +17,7 @@ function paintChange(changePercent: number) {
 
 function paintVolume(quoteVolume: number) {
   if (!volEl || !Number.isFinite(quoteVolume)) return;
-  volEl.textContent = `vol 24h US$ ${(quoteVolume / 1_000_000).toFixed(1)}M`;
+  volEl.textContent = `US$ ${(quoteVolume / 1_000_000).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} mi`;
 }
 
 function setMessage(text: string, isError = false) {
@@ -32,79 +27,32 @@ function setMessage(text: string, isError = false) {
 }
 
 async function boot() {
-  if (!el) return;
-
-  chart = createChart(el, {
-    layout: {
-      background: { color: "transparent" },
-      textColor: "#94a3b8",
-      fontSize: 11,
-    },
-    grid: {
-      vertLines: { color: "rgba(43, 51, 75, 0.35)" },
-      horzLines: { color: "rgba(43, 51, 75, 0.35)" },
-    },
-    rightPriceScale: { borderColor: "rgba(43, 51, 75, 0.6)" },
-    timeScale: { borderColor: "rgba(43, 51, 75, 0.6)", timeVisible: true, secondsVisible: false },
-    crosshair: { mode: 0 },
-    handleScroll: false,
-    handleScale: false,
-  });
-
-  series = chart.addCandlestickSeries({
-    upColor: "#10b981",
-    downColor: "#ef4444",
-    borderUpColor: "#10b981",
-    borderDownColor: "#ef4444",
-    wickUpColor: "#10b981",
-    wickDownColor: "#ef4444",
-  });
-
-  const ro = new ResizeObserver(() => {
-    if (chart && el) chart.applyOptions({ width: el.clientWidth });
-  });
-  ro.observe(el);
+  if (!priceEl && !chgEl && !volEl) return;
 
   try {
-    const [candles, ticker] = await Promise.all([
-      fetchCandles("BTCUSDT", "1h", 160),
-      fetchTicker("BTCUSDT"),
-    ]);
-    series.setData(candles);
-    chart.timeScale().fitContent();
+    const ticker = await fetchTicker("BTCUSDT");
     paintPrice(ticker.last);
     paintChange(ticker.changePercent);
     paintVolume(ticker.quoteVolume);
-    setMessage("BTC/USDT · 1h · Binance (ao vivo)");
+    setMessage("BTCUSDT \u00b7 1h \u00b7 Binance");
   } catch (err) {
-    setMessage("Fonte indisponível agora — recarregue para tentar de novo.", true);
-    console.warn("[chartix] falha ao carregar o herói:", err);
+    setMessage("Fonte indispon\u00edvel agora \u2014 recarregue para tentar de novo.", true);
+    console.warn("[chartix] falha ao carregar o her\u00f6i:", err);
     return;
   }
 
-  // Atualização ao vivo da vela corrente (WebSocket público, sem chave).
+  // Pre\u00e7o ao vivo pelo mesmo stream usado no terminal.
   try {
     const ws = new WebSocket(`${WS}/btcusdt@kline_1h`);
     ws.onmessage = (ev) => {
-      const data = JSON.parse(ev.data as string) as {
-        k?: { t: number; o: string; h: string; l: string; c: string; v: string; x: boolean };
-      };
-      if (!data.k || !series) return;
-      const k = data.k;
-      const candle: Candle = {
-        time: Math.floor(k.t / 1000) as UTCTimestamp,
-        open: Number(k.o),
-        high: Number(k.h),
-        low: Number(k.l),
-        close: Number(k.c),
-        volume: Number(k.v),
-      };
-      series.update(candle);
-      paintPrice(candle.close);
+      const data = JSON.parse(ev.data as string) as { k?: { c: string } };
+      if (!data.k) return;
+      const preco = Number(data.k.c);
+      if (Number.isFinite(preco)) paintPrice(preco);
     };
-    ws.onerror = () => console.warn("[chartix] WebSocket do herói indisponível");
+    ws.onerror = () => console.warn("[chartix] WebSocket do her\u00f6i indispon\u00edvel");
   } catch {
-    /* o gráfico continua válido com o snapshot REST */
+    /* o snapshot REST j\u00e1 foi pintado */
   }
 }
 

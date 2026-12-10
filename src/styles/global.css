@@ -694,3 +694,35 @@ tr:last-child td { border-bottom: 0; }
   outline: 2px solid #6f9bff;
   outline-offset: 2px;
 }
+
+
+/* ---- home: cartão de cotação ao vivo ---- */
+.lc-list {
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 12px 0 0;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  color: var(--text-dim);
+}
+.lc-list li { display: flex; justify-content: space-between; }
+.lc-list b { color: #cdd8f2; font-weight: 600; }
+.live-card .price { display: block; font-size: clamp(1.8rem, 3.2vw, 2.4rem); font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.live-card .live-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+.live-card .chg { font-family: var(--mono); font-size: 0.92rem; }
+
+
+/* ---- home: mini-gráfico do motor próprio ---- */
+.hero-canvas {
+  width: 100%;
+  height: 190px;
+  display: block;
+  margin: 12px 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: rgba(9, 11, 17, 0.6);
+}
