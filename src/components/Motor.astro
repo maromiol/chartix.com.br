@@ -10,10 +10,17 @@
         <button class="m-btn" data-sym="SOLUSDT" aria-pressed="false">SOL</button>
       </div>
       <div class="motor-group">
+        <input id="m-busca" class="m-input" type="text" placeholder="ativo (ex.: XRPUSDT)" aria-label="Buscar ativo" maxlength="20">
+        <button class="m-btn" id="m-abrir">Abrir</button>
+      </div>
+      <div class="motor-group" id="m-tfs">
+        <button class="m-btn" data-tf="1m" aria-pressed="false">1m</button>
+        <button class="m-btn" data-tf="5m" aria-pressed="false">5m</button>
         <button class="m-btn" data-tf="15m" aria-pressed="false">15m</button>
         <button class="m-btn" data-tf="1h" aria-pressed="true">1h</button>
         <button class="m-btn" data-tf="4h" aria-pressed="false">4h</button>
         <button class="m-btn" data-tf="1d" aria-pressed="false">1D</button>
+        <button class="m-btn" data-tf="1w" aria-pressed="false">1S</button>
       </div>
       <div class="motor-group">
         <select id="m-tool" class="m-select" aria-label="Ferramenta de desenho">
@@ -58,6 +65,7 @@
         <button class="m-btn" id="m-reset">Ajustar</button>
         <button class="m-btn" id="m-config">⚙ Config</button>
         <button class="m-btn" id="m-mtf">RSI MTF</button>
+        <button class="m-btn" id="m-watch">Lista</button>
         <button class="m-btn" id="m-alertas">🔔 Alertas</button>
         <button class="m-btn" id="m-layouts">Layouts</button>
       </div>
@@ -66,6 +74,14 @@
     <div class="motor-canvas">
       <canvas id="canvas"></canvas>
     </div>
+    <div class="motor-watch" id="m-watch-panel" hidden>
+      <div class="al-row">
+        <button class="m-btn" id="w-add">Adicionar ativo atual</button>
+        <span id="w-status" class="motor-status"></span>
+      </div>
+      <ul id="w-lista" class="w-lista"></ul>
+    </div>
+
     <div class="motor-mtf" id="m-mtf-panel" hidden>
       <table class="mtf-tabela">
         <thead><tr><th>Timeframe</th><th>RSI 14</th><th>30</th><th>70</th><th>Estado</th></tr></thead>
@@ -273,6 +289,18 @@
     display: block;
     cursor: crosshair;
   }
+  .m-input {
+    height: 30px; width: 150px; background: #0d111a; border: 1px solid var(--border); border-radius: 7px;
+    color: var(--text); font-family: var(--mono); font-size: .74rem; padding: 0 8px;
+  }
+  .motor-watch { padding: 10px 12px; border-top: 1px solid var(--border); background: rgba(18,22,33,.9); font-family: var(--mono); font-size: .74rem; }
+  .w-lista { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 3px; max-height: 150px; overflow-y: auto; }
+  .w-lista li { display: grid; grid-template-columns: 1fr 100px 80px 60px; gap: 8px; align-items: center; padding: 4px 6px; border: 1px solid var(--border); border-radius: 5px; cursor: pointer; }
+  .w-lista li:hover { background: rgba(41,98,255,.08); }
+  .w-lista .up { color: #10b981; }
+  .w-lista .down { color: #ef4444; }
+  .w-lista button { background: none; border: 0; color: #94a3b8; cursor: pointer; font-family: var(--mono); }
+
   .motor-mtf { padding: 10px 12px; border-top: 1px solid var(--border); background: rgba(18,22,33,.9); }
   .mtf-tabela { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: .75rem; }
   .mtf-tabela th { text-align: left; color: var(--text-dim); font-weight: 500; padding: 3px 8px; border-bottom: 1px solid var(--border); }

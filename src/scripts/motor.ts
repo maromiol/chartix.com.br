@@ -774,6 +774,108 @@ function abrirStream() {
   };
 }
 
+/* ---------------- watchlist (D1) ---------------- */
+type ItemLista = { simbolo: string; ordem: number };
+
+async function carregarWatchlist() {
+  const ul = document.getElementById("w-lista");
+  if (!ul) return;
+  let itens: ItemLista[] = [];
+  try {
+    const r = await fetch("/api/watchlist");
+    if (r.ok) {
+      const d = (await r.json()) as { itens?: ItemLista[] };
+      itens = d.itens || [];
+    }
+  } catch {
+    ul.innerHTML = "<li><span>sem conexão com a lista</span></li>";
+    return;
+  }
+  if (!itens.length) {
+    ul.innerHTML = "<li><span>lista vazia — use \"Adicionar ativo atual\"</span></li>";
+    return;
+  }
+  const simbolos = itens.map((i) => i.simbolo);
+  const precos: Record<string, { preco: number; variacao: number }> = {};
+  try {
+    const q = encodeURIComponent(JSON.stringify(simbolos));
+    const r = await fetch(`https://api.binance.com/api/v3/ticker/24hr?symbols=${q}`);
+    if (r.ok) {
+      const arr = (await r.json()) as { symbol: string; lastPrice: string; priceChangePercent: string }[];
+      for (const t of arr) precos[t.symbol] = { preco: Number(t.lastPrice), variacao: Number(t.priceChangePercent) };
+    }
+  } catch {
+    /* preço fica indisponível, símbolo permanece */
+  }
+
+  ul.innerHTML = "";
+  for (const it of itens) {
+    const li = document.createElement("li");
+    const p = precos[it.simbolo];
+    const classe = p ? (p.variacao >= 0 ? "up" : "down") : "";
+    li.innerHTML = `<span><b>${it.simbolo}</b></span>
+      <span>${p ? fmtPrice(p.preco) : "—"}</span>
+      <span class="${classe}">${p ? `${p.variacao >= 0 ? "+" : ""}${p.variacao.toFixed(2)}%` : "—"}</span>
+      <button title="remover">✕</button>`;
+    li.addEventListener("click", (ev) => {
+      if ((ev.target as HTMLElement).tagName === "BUTTON") return;
+      symbol = it.simbolo;
+      const campo = document.getElementById("m-busca") as HTMLInputElement | null;
+      if (campo) campo.value = it.simbolo;
+      void load();
+    });
+    li.querySelector("button")?.addEventListener("click", async () => {
+      await fetch(`/api/watchlist?simbolo=${encodeURIComponent(it.simbolo)}`, { method: "DELETE" }).catch(() => {});
+      void carregarWatchlist();
+    });
+    ul.appendChild(li);
+  }
+}
+
+async function adicionarWatchlist() {
+  const st = document.getElementById("w-status");
+  try {
+    const r = await fetch("/api/watchlist", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ simbolo: symbol }),
+    });
+    const d = (await r.json()) as { ok?: boolean; erro?: string };
+    if (st) st.textContent = d.ok ? `${symbol} adicionado` : d.erro || "falhou";
+    void carregarWatchlist();
+  } catch {
+    if (st) st.textContent = "sem conexão";
+  }
+}
+
+function ligarWatchlist() {
+  document.getElementById("m-watch")?.addEventListener("click", () => {
+    const p = document.getElementById("m-watch-panel");
+    if (p) p.hidden = !p.hidden;
+    if (p && !p.hidden) void carregarWatchlist();
+  });
+  document.getElementById("w-add")?.addEventListener("click", () => void adicionarWatchlist());
+  window.setInterval(() => {
+    const p = document.getElementById("m-watch-panel");
+    if (p && !p.hidden) void carregarWatchlist();
+  }, 20000);
+}
+
+/* ---------------- busca de ativo ---------------- */
+function ligarBusca() {
+  const abrir = () => {
+    const campo = document.getElementById("m-busca") as HTMLInputElement | null;
+    const valor = (campo?.value || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (!valor) return;
+    symbol = valor;
+    void load();
+  };
+  document.getElementById("m-abrir")?.addEventListener("click", abrir);
+  document.getElementById("m-busca")?.addEventListener("keydown", (ev) => {
+    if ((ev as KeyboardEvent).key === "Enter") abrir();
+  });
+}
+
 if (canvas) {
   engine = new ChartEngine(canvas, { volume: true });
   engine.drawings.onChange = () => {
@@ -785,6 +887,8 @@ if (canvas) {
   ligarAlertas();
   ligarLayouts();
   ligarMtf();
+  ligarWatchlist();
+  ligarBusca();
   aplicarConfig();
   load();
 }
