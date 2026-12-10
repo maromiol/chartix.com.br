@@ -2,7 +2,7 @@ import { fetchCandles, fetchTicker, fmtPrice, type Candle } from "./market";
 import { ChartEngine } from "./engine";
 import type { Tool } from "./draw";
 import { rsiNiveis } from "./indicadores";
-import { binance, CacheLocal, analisarCandles, medirAtraso, tempoDaFonte } from "./provedores";
+import { binance, CacheLocal, analisarCandles, tempoDaFonte, medirAtraso as medirAtrasoServidor } from "./provedores";
 import { decomporTf } from "./market";
 
 const canvas = document.getElementById("canvas") as HTMLCanvasElement | null;
@@ -108,7 +108,7 @@ async function load() {
     if (fonte) {
       fonte.textContent = `Binance · ${candles.length} candles · atraso ${atraso}s${lacuna}${origemCache ? " · cache" : ""}`;
     }
-    setStatus(`${sym} · ${tfs} · ${candles.length} candles`);
+    setStatus(`${sym} · ${tfs} · ${candles.length} candles · ${seloQualidade()}`);
   } catch (err) {
     if (seq !== loadSeq) return;
     setStatus("fonte indisponível — sem dado estimado");
@@ -1403,7 +1403,7 @@ async function atrasoFonte(): Promise<number> {
   if (agora - ultimoAtrasoEm < 60_000 && ultimoAtraso >= 0) return ultimoAtraso;
   try {
     const servidor = await tempoDaFonte();
-    ultimoAtraso = medirAtraso(servidor, agora);
+    ultimoAtraso = medirAtrasoServidor(servidor, agora);
     ultimoAtrasoEm = agora;
     return ultimoAtraso;
   } catch {
@@ -1601,6 +1601,113 @@ function ligarObjeto() {
   }, 400);
 }
 
+/* ---------------- integração: qualidade, fluxo e screener ---------------- */
+import { validarSerie, detectarDuplicatas, medirAtraso as medirAtrasoDados } from "./qualidade-dados";
+import { volumeProfile, cumulativeDelta, deltaDeVela } from "./orderflow";
+import { executarScreener } from "./screener";
+
+function seloQualidade() {
+  if (!candles.length) return "";
+  const serie = validarSerie(candles);
+  const dups = detectarDuplicatas(candles);
+  const atraso = medirAtrasoDados(candles[candles.length - 1], Math.floor(Date.now() / 1000));
+  const partes = [`${serie.ok ? "dados íntegros" : `${serie.invalidas.length} velas inválidas`}`];
+  const qtdDup = dups.total ?? 0;
+  if (qtdDup > 0) partes.push(`${qtdDup} duplicadas`);
+  partes.push((atraso as { rotulo?: string }).rotulo ?? "atraso desconhecido");
+  return partes.join(" · ");
+}
+
+function painelFluxo() {
+  const corpo = document.getElementById("fl-corpo");
+  const status = document.getElementById("fl-status");
+  if (!corpo || !candles.length) return;
+  const perfil = volumeProfile(candles, 24);
+  const cvd = cumulativeDelta(candles);
+  const delta = deltaDeVela(candles[candles.length - 1]);
+  const topo = [...perfil.faixas].sort((a, b) => b.volume - a.volume).slice(0, 3);
+  const volTotal = perfil.volumeTotal;
+  const poc = perfil.pontoDeControle;
+  if (status) {
+    status.textContent = `perfil de volume · ${perfil.faixas.length} faixas${poc ? ` · POC ${poc.central.toFixed(2)}` : ""}`;
+  }
+  corpo.innerHTML = `
+    <div><b>${poc ? poc.central.toFixed(2) : "—"}</b>POC (ponto de controle)</div>
+    <div><b>${delta.delta.toFixed(2)}</b>delta da última vela</div>
+    <div><b>${cvd.acumuladoFinal.toFixed(2)}</b>CVD acumulado (${cvd.pontos.length} velas)</div>
+    <div><b>${volTotal.toFixed(2)}</b>volume total no perfil</div>
+    ${topo.map((f) => `<div><b>${f.precoMin.toFixed(2)}–${f.precoMax.toFixed(2)}</b>vol ${f.volume.toFixed(2)}</div>`).join("")}
+    <div class="fl-aviso">${perfil.aviso} ${cvd.aviso} Delta por agressão, footprint e imbalance exigem trades individuais — ainda não expostos no terminal.</div>`;
+}
+
+async function rodarScreener() {
+  const corpo = document.getElementById("sc-corpo");
+  const status = document.getElementById("sc-status");
+  if (!corpo) return;
+  const varMax = Number((document.getElementById("sc-varmax") as HTMLInputElement | null)?.value ?? -100);
+  const varMin = Number((document.getElementById("sc-varmin") as HTMLInputElement | null)?.value ?? 100);
+  const rsiMin = Number((document.getElementById("sc-rsimin") as HTMLInputElement | null)?.value ?? 0);
+  const rsiMax = Number((document.getElementById("sc-rsimax") as HTMLInputElement | null)?.value ?? 100);
+  const volMin = Number((document.getElementById("sc-volmin") as HTMLInputElement | null)?.value ?? 0);
+  if (status) status.textContent = "consultando a Binance…";
+  const filtros: unknown[] = [
+    { tipo: "variacao", minimo: varMax, maximo: varMin },
+    { tipo: "volume", minimo: volMin },
+  ];
+  if (rsiMin > 0 || rsiMax < 100) filtros.push({ tipo: "rsi", minimo: rsiMin, maximo: rsiMax });
+  try {
+    const resultado = await executarScreener({
+      filtros: filtros as never,
+      limiteRequisicoes: 150,
+      delayEntreRequisicoesMs: 150,
+      buscarPrecos: async () => {
+        const r = await fetch("https://api.binance.com/api/v3/ticker/24hr");
+        const payload = (await r.json()) as Record<string, unknown>[];
+        return payload
+          .map((linha) => ({
+            symbol: String(linha.symbol ?? ""),
+            preco: Number(linha.lastPrice),
+            variacao: Number(linha.priceChangePercent),
+            volume: Number(linha.volume),
+            quoteVolume: Number(linha.quoteVolume),
+          }))
+          .filter((a) => a.symbol.endsWith("USDT") && Number.isFinite(a.quoteVolume))
+          .sort((a, b) => b.quoteVolume - a.quoteVolume);
+      },
+    });
+    const linhas = resultado.resultados
+      .slice(0, 60)
+      .map(
+        (r) => {
+          const preco = r.preco ?? 0;
+          const variacao = r.variacao ?? 0;
+          const volume = r.volume ?? 0;
+          return `<tr><td>${r.symbol}</td><td>${preco.toFixed(4)}</td><td class="${variacao >= 0 ? "up" : "down"}">${variacao >= 0 ? "+" : ""}${variacao.toFixed(2)}%</td><td>${(volume / 1000).toFixed(0)}k</td></tr>`;
+        },
+      )
+      .join("");
+    corpo.innerHTML = `<table><thead><tr><th>Símbolo</th><th>Preço</th><th>Var 24h</th><th>Volume</th></tr></thead><tbody>${linhas || "<tr><td colspan=4>nenhum ativo passou nos filtros</td></tr>"}</tbody></table>`;
+    if (status) {
+      status.textContent = `${resultado.resultados.length} ativos · ${resultado.tempoMs} ms${resultado.truncado ? " · universo truncado pelo limite de requisições" : ""}${resultado.erros.length ? ` · ${resultado.erros.length} erros` : ""}`;
+    }
+  } catch (err) {
+    if (status) status.textContent = `falha: ${String((err as Error)?.message || err).slice(0, 80)}`;
+  }
+}
+
+function ligarIntegracoes() {
+  document.getElementById("m-fluxo")?.addEventListener("click", () => {
+    const p = document.getElementById("m-fluxo-panel");
+    if (p) p.hidden = !p.hidden;
+    if (p && !p.hidden) painelFluxo();
+  });
+  document.getElementById("m-screener")?.addEventListener("click", () => {
+    const p = document.getElementById("m-screener-panel");
+    if (p) p.hidden = !p.hidden;
+  });
+  document.getElementById("sc-rodar")?.addEventListener("click", () => void rodarScreener());
+}
+
 if (canvas) {
   engine = new ChartEngine(canvas, { volume: true });
   engine.drawings.onToolChange = (t) => {
@@ -1648,6 +1755,7 @@ if (canvas) {
   ligarObjeto();
   ligarWatchlist();
   ligarBusca();
+  ligarIntegracoes();
   aplicarConfig();
   load();
 }

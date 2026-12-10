@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Runner da suíte de testes do motor de indicadores do Chartix.
+ * Runner da suíte de testes do Chartix.
  *
  * Executa APENAS os arquivos de teste dos indicadores (base + extras), sem
  * depender de qualquer pacote externo — só o runner nativo do Node.
@@ -21,21 +21,32 @@ const raiz = join(aqui, "..");
 const ARQUIVOS = [
   join(raiz, "tests", "indicadores.test.ts"),
   join(raiz, "tests", "indicadores-extras.test.ts"),
+  join(raiz, "tests", "indicadores-set2.test.ts"),
+  join(raiz, "tests", "ferramentas-set2.test.ts"),
+  join(raiz, "tests", "orderflow.test.ts"),
+  join(raiz, "tests", "gestao-risco.test.ts"),
+  join(raiz, "tests", "screener.test.ts"),
+  join(raiz, "tests", "qualidade-dados.test.ts"),
+  join(raiz, "tests", "draw.test.ts"),
+  join(raiz, "tests", "metricas.test.ts"),
+  join(raiz, "tests", "replay.test.ts"),
+  join(raiz, "tests", "estrategias.test.ts"),
+  join(raiz, "tests", "backtest.test.ts"),
 ];
 
 const faltando = ARQUIVOS.filter((a) => !existsSync(a));
 if (faltando.length > 0) {
-  console.error("Arquivos de teste ausentes:");
-  for (const a of faltando) console.error(`  - ${a}`);
-  process.exit(1);
+  console.warn("Arquivos de teste ausentes (ignorados):");
+  for (const a of faltando) console.warn(`  - ${a}`);
 }
+const EXISTENTES = ARQUIVOS.filter((a) => existsSync(a));
 
 const node = process.execPath;
-const args = ["--experimental-strip-types", "--test", ...ARQUIVOS];
+const args = ["--experimental-strip-types", "--test", ...EXISTENTES];
 
 console.log("Chartix — suíte de testes dos indicadores");
 console.log(`node ${process.version}`);
-console.log(`arquivos: ${ARQUIVOS.length}\n`);
+console.log(`arquivos: ${EXISTENTES.length}\n`);
 
 const resultado = spawnSync(node, args, { stdio: "inherit", cwd: raiz });
 

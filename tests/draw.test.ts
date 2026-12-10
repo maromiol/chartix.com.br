@@ -419,3 +419,30 @@ test("o perfil de volume usa a série injetada e nunca inventa volume", () => {
   );
   assert.equal(barras.reduce((s, b) => s + b.volume, 0), 40);
 });
+
+/* ---------------- pré-visualização ---------------- */
+
+test("a pré-visualização de ferramenta multi-ponto não quebra o render", () => {
+  const ops: string[] = [];
+  const ctx = {
+    save: () => ops.push("save"), restore: () => ops.push("restore"),
+    beginPath: () => ops.push("beginPath"), closePath: () => ops.push("closePath"),
+    moveTo: () => ops.push("moveTo"), lineTo: () => ops.push("lineTo"),
+    arc: () => ops.push("arc"), ellipse: () => ops.push("ellipse"),
+    rect: () => ops.push("rect"), fill: () => ops.push("fill"), stroke: () => ops.push("stroke"),
+    fillRect: () => ops.push("fillRect"), strokeRect: () => ops.push("strokeRect"),
+    fillText: () => ops.push("fillText"), setLineDash: () => ops.push("setLineDash"),
+    measureText: () => ({ width: 10 }), translate: () => {}, rotate: () => {}, scale: () => {},
+    clearRect: () => {},
+    strokeStyle: "", fillStyle: "", lineWidth: 1, globalAlpha: 1, font: "", lineCap: "", lineJoin: "",
+  } as unknown as CanvasRenderingContext2D;
+
+  for (const f of FERRAMENTAS_NOVAS) {
+    const d = new Drawings();
+    d.setTool(f.id as Tool);
+    // só o primeiro clique: a pré-visualização desenha com pontos faltando
+    d.click(120, 120, G);
+    d.render(ctx, G);
+  }
+  assert.ok(ops.length > 0, "a pré-visualização não desenhou nada");
+});
