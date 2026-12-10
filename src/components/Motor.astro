@@ -45,11 +45,13 @@
       <span><i>F</i> <b id="oh-close">—</b></span>
       <span id="oh-var">—</span>
       <span><i>Vol</i> <b id="oh-vol">—</b></span>
+      <span id="m-fonte" class="fonte"></span>
     </div>
 
     <div class="motor-canvas" id="m-grade" data-n="1">
       <div class="pane"><canvas id="canvas"></canvas></div>
     </div>
+
     <div class="motor-watch" id="m-watch-panel" hidden>
       <div class="al-row">
         <button class="m-btn" id="w-add">Adicionar ativo atual</button>
@@ -128,6 +130,7 @@
         <label><input type="checkbox" id="cfg-gradev" checked> Grade vertical</label>
         <label><input type="checkbox" id="cfg-cross" checked> Crosshair</label>
         <label><input type="checkbox" id="cfg-volume" checked> Volume</label>
+        <label><input type="checkbox" id="cfg-legenda" checked> Legenda no gráfico</label>
         <label>Escala
           <select id="cfg-escala">
             <option value="linear">Normal (aritmética)</option>
@@ -415,6 +418,7 @@
   .motor-ohlc i { font-style: normal; color: #64748b; }
   .motor-ohlc b { color: var(--text); font-weight: 500; }
   .motor-ohlc .up { color: #10b981; }
+  .motor-ohlc .fonte { margin-left: auto; color: #64748b; }
   .motor-ohlc .down { color: #ef4444; }
 
   .m-objbar {

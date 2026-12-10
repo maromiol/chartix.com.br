@@ -2,47 +2,26 @@
  * Alertas de preço — backend em D1.
  * GET    /api/alerts            → { itens: [...] }
  * POST   /api/alerts  {simbolo, condicao, preco}
- * PUT    /api/alerts  {id, disparado: true}
+ * PUT    /api/alerts  {id}
  * DELETE /api/alerts?id=...
  */
 
-interface D1Stmt {
-  bind(...vals: unknown[]): D1Stmt;
-  run(): Promise<unknown>;
-  all<T = unknown>(): Promise<{ results?: T[] }>;
-}
-interface D1 {
-  prepare(sql: string): D1Stmt;
-}
+import type { D1 } from "../_shared/db.ts";
+import { erro, json, lerCorpoJson, metodoNaoSuportado } from "../_shared/http.ts";
+import { aplicarMigracoes } from "../_shared/migrations.ts";
+import { validarCondicao, validarId, validarPreco, validarSimbolo } from "../_shared/validation.ts";
+
 interface Env {
   DB?: D1;
 }
 
-let schemaOk = false;
-
-async function garantir(db: D1) {
-  if (schemaOk) return;
-  await db
-    .prepare(
-      "CREATE TABLE IF NOT EXISTS alertas (id TEXT PRIMARY KEY, simbolo TEXT NOT NULL, condicao TEXT NOT NULL, preco REAL NOT NULL, criado_em INTEGER NOT NULL, disparado_em INTEGER, ativo INTEGER NOT NULL DEFAULT 1)",
-    )
-    .run();
-  schemaOk = true;
-}
-
 export const onRequest = async (context: { request: Request; env: Env }): Promise<Response> => {
   const { request, env } = context;
-  const json = (d: unknown, s = 200) =>
-    new Response(JSON.stringify(d), {
-      status: s,
-      headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
-    });
-
   const db = env.DB;
-  if (!db) return json({ erro: "binding DB ausente" }, 503);
+  if (!db) return erro("binding DB ausente", 503, "INDISPONIVEL");
 
   try {
-    await garantir(db);
+    await aplicarMigracoes(db);
     const url = new URL(request.url);
 
     if (request.method === "GET") {
@@ -53,33 +32,87 @@ export const onRequest = async (context: { request: Request; env: Env }): Promis
     }
 
     if (request.method === "POST") {
-      const b = (await request.json()) as { simbolo?: string; condicao?: string; preco?: number };
-      if (!b.simbolo || !b.condicao || typeof b.preco !== "number") return json({ erro: "dados incompletos" }, 400);
-      if (!["acima", "abaixo"].includes(b.condicao)) return json({ erro: "condição inválida" }, 400);
+      const corpo = await lerCorpoJson(request);
+      if (!corpo.ok) return erro(corpo.erro);
+      const simbolo = validarSimbolo(corpo.valor.simbolo);
+      if (!simbolo.ok) return erro(simbolo.erro);
+      const condicao = validarCondicao(corpo.valor.condicao);
+      if (!condicao.ok) return erro(condicao.erro);
+      const preco = validarPreco(corpo.valor.preco);
+      if (!preco.ok) return erro(preco.erro);
+
+      const chave = request.headers.get("Idempotency-Key");
+      if (chave !== null) {
+        if (!/^[A-Za-z0-9_-]{8,100}$/.test(chave)) return erro("Idempotency-Key inválida");
+        const existente = await db
+          .prepare("SELECT alerta_id FROM alertas_chaves WHERE chave = ?")
+          .bind(chave)
+          .first<{ alerta_id: string }>();
+        if (existente) return json({ ok: true, id: existente.alerta_id, repetido: true });
+      }
+
+      if (chave !== null) {
+        const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(chave));
+        const id = Array.from(new Uint8Array(digest).slice(0, 16), (byte) => byte.toString(16).padStart(2, "0")).join("");
+        const repetida = await db
+          .prepare("SELECT alerta_id FROM alertas_chaves WHERE chave = ?")
+          .bind(chave)
+          .first<{ alerta_id: string }>();
+        if (repetida) return json({ ok: true, id: repetida.alerta_id, repetido: true });
+        await db.batch([
+          db
+            .prepare("INSERT OR IGNORE INTO alertas_chaves (chave, alerta_id, criado_em) VALUES (?, ?, ?)")
+            .bind(chave, id, Date.now()),
+          db
+            .prepare("INSERT OR IGNORE INTO alertas (id, simbolo, condicao, preco, criado_em, ativo) VALUES (?, ?, ?, ?, ?, 1)")
+            .bind(id, simbolo.valor, condicao.valor, preco.valor, Date.now()),
+        ]);
+        const registrada = await db
+          .prepare("SELECT alerta_id FROM alertas_chaves WHERE chave = ?")
+          .bind(chave)
+          .first<{ alerta_id: string }>();
+        return json({ ok: true, id: registrada?.alerta_id || id, repetido: registrada?.alerta_id !== id });
+      }
       const id = crypto.randomUUID();
       await db
         .prepare("INSERT INTO alertas (id, simbolo, condicao, preco, criado_em, ativo) VALUES (?, ?, ?, ?, ?, 1)")
-        .bind(id, b.simbolo.slice(0, 40), b.condicao, b.preco, Date.now())
+        .bind(id, simbolo.valor, condicao.valor, preco.valor, Date.now())
         .run();
       return json({ ok: true, id });
     }
 
     if (request.method === "PUT") {
-      const b = (await request.json()) as { id?: string };
-      if (!b.id) return json({ erro: "id obrigatório" }, 400);
-      await db.prepare("UPDATE alertas SET disparado_em = ? WHERE id = ?").bind(Date.now(), b.id).run();
+      const corpo = await lerCorpoJson(request);
+      if (!corpo.ok) return erro(corpo.erro);
+      const id = validarId(corpo.valor.id);
+      if (!id.ok) return erro(id.erro);
+      const alerta = await db
+        .prepare("SELECT id, simbolo, condicao, preco FROM alertas WHERE id = ? AND ativo = 1")
+        .bind(id.valor)
+        .first<{ id: string; simbolo: string; condicao: "acima" | "abaixo"; preco: number }>();
+      if (!alerta) return erro("alerta não encontrado", 404, "NAO_ENCONTRADO");
+      const disparadoEm = Date.now();
+      await db.batch([
+        db.prepare("UPDATE alertas SET disparado_em = ? WHERE id = ?").bind(disparadoEm, id.valor),
+        db
+          .prepare("INSERT INTO alertas_disparos (id, alerta_id, simbolo, condicao, preco, disparado_em) VALUES (?, ?, ?, ?, ?, ?)")
+          .bind(crypto.randomUUID(), alerta.id, alerta.simbolo, alerta.condicao, alerta.preco, disparadoEm),
+      ]);
       return json({ ok: true });
     }
 
     if (request.method === "DELETE") {
-      const id = url.searchParams.get("id");
-      if (!id) return json({ erro: "id obrigatório" }, 400);
-      await db.prepare("UPDATE alertas SET ativo = 0 WHERE id = ?").bind(id).run();
+      const idCrua = url.searchParams.get("id");
+      if (!idCrua) return erro("id obrigatório");
+      const id = validarId(idCrua);
+      if (!id.ok) return erro(id.erro);
+      await db.prepare("UPDATE alertas SET ativo = 0 WHERE id = ?").bind(id.valor).run();
       return json({ ok: true });
     }
 
-    return json({ erro: "método não suportado" }, 405);
-  } catch (err) {
-    return json({ erro: String((err as Error)?.message || err).slice(0, 200) }, 500);
+    return metodoNaoSuportado(["GET", "POST", "PUT", "DELETE"]);
+  } catch (falha) {
+    console.error("Falha ao executar alerts.ts", falha);
+    return erro("erro interno ao acessar os alertas", 500, "ERRO_INTERNO");
   }
 };

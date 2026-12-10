@@ -4,96 +4,77 @@
  * GET    /api/state             → { itens: { chave: valor, ... } }
  * POST   /api/state  { chave, valor }
  * DELETE /api/state?chave=...
- *
- * O acesso já é barrado pelo middleware de sessão (cookie assinado).
  */
 
-interface D1Result<T = unknown> {
-  results?: T[];
-}
-
-interface D1Stmt {
-  bind(...vals: unknown[]): D1Stmt;
-  run(): Promise<unknown>;
-  all<T = unknown>(): Promise<D1Result<T>>;
-  first<T = unknown>(): Promise<T | null>;
-}
-
-interface D1 {
-  prepare(sql: string): D1Stmt;
-  exec(sql: string): Promise<unknown>;
-}
+import type { D1 } from "../_shared/db.ts";
+import { erro, json, lerCorpoJson, metodoNaoSuportado } from "../_shared/http.ts";
+import { aplicarMigracoes } from "../_shared/migrations.ts";
+import { validarChave } from "../_shared/validation.ts";
 
 interface Env {
   DB?: D1;
 }
 
-let schemaOk = false;
+const LIMITE_VALOR = 200_000;
 
-async function garantirSchema(db: D1) {
-  if (schemaOk) return;
-  await db
-    .prepare(
-      "CREATE TABLE IF NOT EXISTS estado (chave TEXT PRIMARY KEY, valor TEXT NOT NULL, atualizado_em INTEGER NOT NULL)",
-    )
-    .run();
-  schemaOk = true;
-}
-
-export const onRequest = async (context: {
-  request: Request;
-  env: Env;
-}): Promise<Response> => {
+export const onRequest = async (context: { request: Request; env: Env }): Promise<Response> => {
   const { request, env } = context;
-  const json = (dados: unknown, status = 200) =>
-    new Response(JSON.stringify(dados), {
-      status,
-      headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
-    });
-
   const db = env.DB;
-  if (!db) return json({ erro: "banco não vinculado (binding DB ausente)" }, 503);
+  if (!db) return erro("banco não vinculado (binding DB ausente)", 503, "INDISPONIVEL");
 
   try {
-    await garantirSchema(db);
+    await aplicarMigracoes(db);
     const url = new URL(request.url);
-    const chave = url.searchParams.get("chave");
+    const chaveCrua = url.searchParams.get("chave");
 
     if (request.method === "GET") {
-      if (chave) {
-        const row = await db.prepare("SELECT chave, valor FROM estado WHERE chave = ?").bind(chave).first<{ chave: string; valor: string }>();
-        return row ? json({ chave: row.chave, valor: row.valor }) : json({ chave, valor: null });
+      if (chaveCrua !== null) {
+        const chave = validarChave(chaveCrua);
+        if (!chave.ok) return erro(chave.erro);
+        const row = await db
+          .prepare("SELECT chave, valor FROM estado WHERE chave = ?")
+          .bind(chave.valor)
+          .first<{ chave: string; valor: string }>();
+        return row ? json({ chave: row.chave, valor: row.valor }) : json({ chave: chave.valor, valor: null });
       }
-      const todas = await db.prepare("SELECT chave, valor FROM estado").all<{ chave: string; valor: string }>();
+      const todas = await db
+        .prepare("SELECT chave, valor FROM estado ORDER BY chave ASC")
+        .all<{ chave: string; valor: string }>();
       const itens: Record<string, string> = {};
       for (const r of todas.results || []) itens[r.chave] = r.valor;
       return json({ itens });
     }
 
     if (request.method === "POST") {
-      const corpo = (await request.json()) as { chave?: string; valor?: unknown };
-      if (!corpo.chave || typeof corpo.chave !== "string") return json({ erro: "chave obrigatória" }, 400);
-      if (corpo.chave.length > 120) return json({ erro: "chave longa demais" }, 400);
-      const valor = typeof corpo.valor === "string" ? corpo.valor : JSON.stringify(corpo.valor ?? null);
-      if (valor.length > 200_000) return json({ erro: "valor grande demais" }, 413);
+      const corpo = await lerCorpoJson(request);
+      if (!corpo.ok) return erro(corpo.erro);
+      const chave = validarChave(corpo.valor.chave);
+      if (!chave.ok) return erro(chave.erro);
+      const valor =
+        typeof corpo.valor.valor === "string"
+          ? corpo.valor.valor
+          : JSON.stringify(corpo.valor.valor ?? null);
+      if (valor.length > LIMITE_VALOR) return erro("valor grande demais", 413, "PAYLOAD_MUITO_GRANDE");
       await db
         .prepare(
-          `INSERT INTO estado (chave, valor, atualizado_em) VALUES (?, ?, ?)
-           ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor, atualizado_em = excluded.atualizado_em`,
+          "INSERT INTO estado (chave, valor, atualizado_em) VALUES (?, ?, ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor, atualizado_em = excluded.atualizado_em",
         )
-        .bind(corpo.chave, valor, Date.now())
+        .bind(chave.valor, valor, Date.now())
         .run();
-      return json({ ok: true, chave: corpo.chave, bytes: valor.length });
+      return json({ ok: true, chave: chave.valor, bytes: valor.length });
     }
 
     if (request.method === "DELETE") {
-      if (!chave) return json({ erro: "chave obrigatória" }, 400);
-      await db.prepare("DELETE FROM estado WHERE chave = ?").bind(chave).run();
+      if (chaveCrua === null) return erro("chave obrigatória");
+      const chave = validarChave(chaveCrua);
+      if (!chave.ok) return erro(chave.erro);
+      await db.prepare("DELETE FROM estado WHERE chave = ?").bind(chave.valor).run();
       return json({ ok: true });
     }
 
-    return json({ erro: "método não suportado" }, 405);
-  } catch (err) {
-    return json({ erro: String((err as Error)?.message || err).slice(0, 200) }, 500);
+    return metodoNaoSuportado(["GET", "POST", "DELETE"]);
+  } catch (falha) {
+    console.error("Falha ao executar state.ts", falha);
+    return erro("erro interno ao acessar o estado", 500, "ERRO_INTERNO");
   }
 };

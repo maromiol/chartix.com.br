@@ -207,10 +207,39 @@ export function adx(alta: number[], baixa: number[], fecho: number[], n = 14): S
 }
 
 /**
+ * Estado interno do RSI de Wilder no último ponto da série:
+ * as médias de ganho (G) e perda (L) exatamente como a função `rsi` as mantém.
+ * É esse estado que precisa ser usado para projetar o preço do próximo candle.
+ */
+export function estadoRsiWilder(
+  vals: number[],
+  n = 14,
+): { ganho: number; perda: number; rsi: number } | null {
+  if (n <= 0 || vals.length <= n) return null;
+
+  let ganho = 0;
+  let perda = 0;
+  for (let i = 1; i <= n; i++) {
+    const d = vals[i] - vals[i - 1];
+    if (d >= 0) ganho += d;
+    else perda -= d;
+  }
+  let G = ganho / n;
+  let L = perda / n;
+  for (let i = n + 1; i < vals.length; i++) {
+    const d = vals[i] - vals[i - 1];
+    G = (G * (n - 1) + Math.max(d, 0)) / n;
+    L = (L * (n - 1) + Math.max(-d, 0)) / n;
+  }
+  const valor = L === 0 ? 100 : 100 - 100 / (1 + G / L);
+  return { ganho: G, perda: L, rsi: valor };
+}
+
+/**
  * RSI + preço projetado para cada nível (V. RSI).
  * Resolve, para o próximo candle, o preço que levaria o RSI de Wilder ao nível alvo,
  * mantendo as médias atuais de ganho e perda:
- *   alta: d = RS_alvo * L*(n-1) - G*(n-1)
+ *   alta:  d  = RS_alvo * L*(n-1) - G*(n-1)
  *   baixa: |d| = G*(n-1)/RS_alvo - L*(n-1)
  */
 export function rsiNiveis(fechos: number[], n = 14, niveis: number[] = [30, 70]) {
@@ -218,21 +247,13 @@ export function rsiNiveis(fechos: number[], n = 14, niveis: number[] = [30, 70])
   const atual = serie.at(-1);
   if (atual === null || atual === undefined) return null;
 
-  let ganho = 0;
-  let perda = 0;
-  const ini = fechos.length - n - 1;
-  for (let i = Math.max(1, ini + 1); i < fechos.length; i++) {
-    const d = fechos[i] - fechos[i - 1];
-    if (d >= 0) ganho += d;
-    else perda -= d;
-  }
-  let G = ganho / n;
-  let L = perda / n;
-  for (let i = Math.max(n + 1, ini + 2); i < fechos.length; i++) {
-    const d = fechos[i] - fechos[i - 1];
-    G = (G * (n - 1) + Math.max(d, 0)) / n;
-    L = (L * (n - 1) + Math.max(-d, 0)) / n;
-  }
+  // O estado tem de ser o MESMO que o `rsi` mantém na série. Usar uma semente
+  // truncada (só as últimas n barras) faz o preço projetado errar o nível alvo,
+  // porque o RSI recalculado não volta exatamente a 30/70.
+  const estado = estadoRsiWilder(fechos, n);
+  if (!estado) return null;
+  const G = estado.ganho;
+  const L = estado.perda;
 
   const preco = fechos[fechos.length - 1];
   const precos: Record<string, number> = {};

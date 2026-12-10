@@ -28,6 +28,7 @@ export interface EngineOptions {
   barrasDireita?: number;
   larguraVela?: number;
   autoEscala?: boolean;
+  legenda?: boolean;
   precision?: number;
   marginTop?: number;
   marginBottom?: number;
@@ -65,6 +66,8 @@ export class ChartEngine {
   private sub: "none" | "rsi" | "macd" | "stoch" | "atr" = "none";
   private basePct = 1;
   private escalaFixa: { min: number; max: number } | null = null;
+  private rotuloSimbolo = "";
+  private rotuloTf = "";
   private limite: number | null = null;
   private emaPeriodos: number[] = [20, 50];
   private rsiPeriodo = 14;
@@ -96,6 +99,7 @@ export class ChartEngine {
       barrasDireita: options.barrasDireita ?? 8,
       larguraVela: options.larguraVela ?? 0.62,
       autoEscala: options.autoEscala ?? true,
+      legenda: options.legenda ?? true,
       precision: options.precision ?? 2,
       marginTop: options.marginTop ?? 10,
       marginBottom: options.marginBottom ?? 24,
@@ -218,6 +222,12 @@ export class ChartEngine {
   definirJanela(offset: number, barras: number) {
     this.bars = clamp(barras, 20, Math.max(20, this.data.length));
     this.offset = clamp(offset, 0, Math.max(0, this.data.length - this.bars));
+    this.draw();
+  }
+
+  setRotulos(simbolo: string, timeframe: string) {
+    this.rotuloSimbolo = simbolo;
+    this.rotuloTf = timeframe;
     this.draw();
   }
 
@@ -505,6 +515,40 @@ export class ChartEngine {
     this.basePct = vis.length ? vis[0].close : 1;
     const r = this.opt.autoEscala || !this.escalaFixa ? this.priceRange() : this.escalaFixa;
     const cw = this.plotW / Math.max(1, this.bars + (this.opt.barrasDireita || 0));
+
+    // legenda do painel (símbolo, médias, oscilador)
+    if (this.opt.legenda !== false) {
+      ctx.save();
+      ctx.textAlign = "left";
+      ctx.font = "11px ui-monospace, monospace";
+      const linhas: string[] = [];
+      const ult = vis[vis.length - 1];
+      if (ult) {
+        linhas.push(`${this.rotuloSimbolo ?? ""} ${this.rotuloTf ?? ""}`.trim());
+        const partes: string[] = [];
+        for (const serie of this.emas) {
+          const v = serie.values[this.data.length - 1];
+          if (v === null || v === undefined) continue;
+          partes.push(`EMA ${serie.period} ${v.toFixed(this.opt.precision)}`);
+        }
+        if (partes.length) linhas.push(partes.join("  "));
+        if (this.sub === "rsi") {
+          const v = this.rsiVals[this.data.length - 1];
+          if (v !== null && v !== undefined) linhas.push(`RSI ${this.rsiPeriodo} ${v.toFixed(2)}`);
+        } else if (this.sub === "macd") {
+          linhas.push("MACD 12 26 9");
+        } else if (this.sub === "stoch") {
+          linhas.push("Estocástico 14 3");
+        } else if (this.sub === "atr") {
+          linhas.push("ATR 14");
+        }
+      }
+      linhas.forEach((linha, i) => {
+        ctx.fillStyle = i === 0 ? "#e2e8f0" : this.opt.text;
+        ctx.fillText(linha, 8, 16 + i * 14);
+      });
+      ctx.restore();
+    }
 
     // grade + eixo de preço
     ctx.strokeStyle = this.opt.grid;

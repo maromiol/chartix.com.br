@@ -321,6 +321,54 @@ recebem tooltip e `aria-label` com o mesmo rótulo.
 - Ambos com **estado visual próprio**: quando ativos, o trilho de ferramentas fica
   inativo e um badge `--warn` aparece na barra superior ("REPLAY", "BACKTEST").
 
+### 3.11 Inventário de componentes do terminal
+
+Cada componente do terminal tem especificação completa em `COMPONENT_LIBRARY.md`
+(structura, variantes, estados e comportamento). Este é o índice de uso na tela:
+
+| Componente | Onde vive na tela | Spec |
+|---|---|---|
+| **Barra superior** (workspace) | Topo, 48 px, largura total | `COMPONENT_LIBRARY.md` §8 |
+| **Trilho de ferramentas** | Lateral **esquerda**, 44 px | §9 |
+| **Barra de ativos** (busca + favoritos) | Grupo "Ativo" da barra superior | §10 |
+| **Barra de timeframes** | Grupo "Tempo" da barra superior | §11 |
+| **Área de gráficos** | Centro, `flex: 1`, canvas por painel | §12 |
+| **Cabeçalho OHLC** | Faixa de 26 px acima do gráfico | §13 |
+| **Painéis inferiores** (Replay / Backtest / RSI MTF) | Faixa abaixo do gráfico | §14 |
+| **Painel de indicadores** | Canvas do oscilador, abaixo do gráfico | §15 |
+| **Painel de propriedades** (dock direito, 5 abas) | Lateral **direita**, 300 px | §16 |
+| **Watchlist** | Aba "Lista" do painel de propriedades | §17 |
+| **Painel de alertas** | Aba "Alertas" do painel de propriedades | §18 |
+| **Gerenciador de layouts** | Menu "Layouts" da barra superior + grade 1–16 | §19 |
+| **Menus contextuais** | Clique direito no canvas ou em um objeto | §20 |
+| **Modais** (confirmar salvar/excluir layout) | Sobreposição central | §21 |
+| **Tooltips** | Hover de 400 ms em todo controle de ícone | §22 |
+| **Tabelas** (RSI MTF, roadmap) | Painel inferior e página de roadmap | §23 |
+| **Toast** | Canto inferior direito, acima da barra inferior | §24 |
+| **Estados de carregamento / erro / vazio** | Todo painel com conteúdo | §25 |
+| **Divisor redimensionável** | Topo do painel inferior, borda do dock | §26 |
+
+**Regra de composição.** O painel de propriedades é **um** componente com 5 abas
+(Dados, Lista, Alertas, Objetos, Configuração), não 5 popoveres independentes. O gerenciador
+de layouts é um **menu** da barra superior, não um painel do dock.
+
+**Sobreposições temporárias.** Um **menu contextual** (clique direito no canvas, em um
+objeto ou em uma série) e um **modal** (confirmar salvar ou excluir layout) são
+sobreposições que existem **enquanto a ação dura**: fecham ao concluir, ao cancelar ou ao
+clicar fora. Nenhum dos dois substitui um painel do dock, e nenhum dos dois pode cobrir a
+barra OHLC.
+
+| Sobreposição | Quando aparece | Fecha com | Nunca |
+|---|---|---|---|
+| **Menu contextual** | Clique direito no canvas, em objeto ou em série | `Esc`, clique fora, escolha de um item | Fica aberto sobre o eixo de preço |
+| **Modal** | Ação irreversível (excluir layout, restaurar padrões) | Botão, `Esc`, concluir | Fica aberto sem caminho de saída |
+
+Cada **tooltip** é a terceira camada de sobreposição: entra após 400 ms de hover, some em
+80 ms ao sair e **nunca** é o único portador da informação — o `aria-label` e o `title`
+do controle carregam o mesmo texto.
+
+---
+
 ---
 
 ## 4. Roadmap (`/roadmap`)

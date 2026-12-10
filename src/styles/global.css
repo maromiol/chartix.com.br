@@ -353,7 +353,6 @@ section { position: relative; z-index: 1; }
 /* Seções mantêm altura natural; o gate de acabamento registra a doutrina
    de "uma tela por seção" como pendência declarada. */
 
-}
 
 .sec { padding: clamp(56px, 7vw, 92px) 0; }
 

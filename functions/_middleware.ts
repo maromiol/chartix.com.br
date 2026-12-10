@@ -58,6 +58,19 @@ async function sessaoValida(req: Request, senha: string | undefined): Promise<bo
   return iguais(sig, await assinar(senha, exp));
 }
 
+function respostaNaoAutenticado(url: URL): Response {
+  if (url.pathname.startsWith("/api/")) {
+    return new Response(JSON.stringify({ erro: "sessão inválida ou expirada", codigo: "SESSAO_INVALIDA" }), {
+      status: 401,
+      headers: {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-store",
+      },
+    });
+  }
+  return paginaLogin(false);
+}
+
 function paginaLogin(erro = false): Response {
   const html = `<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8">
@@ -145,5 +158,5 @@ export const onRequest = async (context: Contexto): Promise<Response> => {
   if (await sessaoValida(request, senha)) {
     return next();
   }
-  return paginaLogin(false);
+  return respostaNaoAutenticado(url);
 };

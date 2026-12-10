@@ -2,6 +2,7 @@ import { fetchCandles, fetchTicker, fmtPrice, type Candle } from "./market";
 import { ChartEngine } from "./engine";
 import type { Tool } from "./draw";
 import { rsiNiveis } from "./indicadores";
+import { binance, CacheLocal, analisarCandles, medirAtraso, tempoDaFonte } from "./provedores";
 import { decomporTf } from "./market";
 
 const canvas = document.getElementById("canvas") as HTMLCanvasElement | null;
@@ -79,20 +80,34 @@ async function load() {
   const tfs = tf;
   setStatus(`carregando ${sym} ${tfs}…`);
   try {
-    const novos = await fetchCandles(sym, tfs as never, 500);
+    const chaveCache = `candles:${sym}:${tfs}`;
+    let novos = cacheCandles.get(chaveCache);
+    let origemCache = Boolean(novos);
+    if (!novos) {
+      novos = await binance.candles(sym, tfs as never, 500);
+      cacheCandles.set(chaveCache, novos);
+    }
     if (seq !== loadSeq) return;
     candles = novos;
     engine.setData(candles);
     for (const p of paineis) if (p !== engine) p.setData(candles.slice());
+    for (const p of paineis) p.setRotulos(sym, tfs);
     const desenhos = await carregarDesenhos(sym, tfs);
     if (seq !== loadSeq) return;
     engine.loadDrawings(desenhos);
     aplicarConfig();
     abrirStream();
     engine.reset();
-    const t = await fetchTicker(sym);
+    const t = await binance.ticker(sym);
     if (seq !== loadSeq) return;
     if (priceEl) priceEl.textContent = `US$ ${fmtPrice(t.last)}`;
+    const qualidade = analisarCandles(candles, tfs);
+    const atraso = await atrasoFonte();
+    const lacuna = qualidade.lacunas ? ` · ${qualidade.lacunas} lacuna(s)` : "";
+    const fonte = document.getElementById("m-fonte");
+    if (fonte) {
+      fonte.textContent = `Binance · ${candles.length} candles · atraso ${atraso}s${lacuna}${origemCache ? " · cache" : ""}`;
+    }
     setStatus(`${sym} · ${tfs} · ${candles.length} candles`);
   } catch (err) {
     if (seq !== loadSeq) return;
@@ -431,7 +446,7 @@ function coletarConfig(): Record<string, string | number | boolean> {
     up: v("cfg-up"), down: v("cfg-down"), colorPrev: c("cfg-colorprev"),
     body: c("cfg-corpo"), border: c("cfg-borda"), wick: c("cfg-pavio"),
     bg: v("cfg-bg"), gridH: c("cfg-gradeh"), gridV: c("cfg-gradev"),
-    crosshair: c("cfg-cross"), volume: c("cfg-volume"), log: c("cfg-log"),
+    crosshair: c("cfg-cross"), volume: c("cfg-volume"), log: c("cfg-log"), legenda: c("cfg-legenda"),
     watermark: v("cfg-marca"), precision: Number(v("cfg-precisao") || 2),
     marginTop: Number(v("cfg-mtop") || 10), marginBottom: Number(v("cfg-mbot") || 24),
     ema1: Number(v("cfg-ema1") || 20), ema2: Number(v("cfg-ema2") || 50), rsi: Number(v("cfg-rsi") || 14),
@@ -470,7 +485,7 @@ function aplicarNoMotor() {
     up: String(c.up), down: String(c.down), colorPrev: Boolean(c.colorPrev),
     body: Boolean(c.body), border: Boolean(c.border), wick: Boolean(c.wick),
     bg: String(c.bg), gridH: Boolean(c.gridH), gridV: Boolean(c.gridV),
-    crosshair: Boolean(c.crosshair), volume: Boolean(c.volume), log: Boolean(c.log),
+    crosshair: Boolean(c.crosshair), volume: Boolean(c.volume), log: Boolean(c.log), legenda: Boolean(c.legenda),
     watermark: String(c.watermark || ""), precision: Number(c.precision),
     marginTop: Number(c.marginTop), marginBottom: Number(c.marginBottom),
   });
@@ -516,7 +531,7 @@ function aplicarConfig() {
     ["cfg-up", "up"], ["cfg-down", "down"], ["cfg-colorprev", "colorPrev"],
     ["cfg-corpo", "body"], ["cfg-borda", "border"], ["cfg-pavio", "wick"],
     ["cfg-bg", "bg"], ["cfg-gradeh", "gridH"], ["cfg-gradev", "gridV"],
-    ["cfg-cross", "crosshair"], ["cfg-volume", "volume"], ["cfg-log", "log"],
+    ["cfg-cross", "crosshair"], ["cfg-volume", "volume"], ["cfg-log", "log"], ["cfg-legenda", "legenda"],
     ["cfg-marca", "watermark"], ["cfg-precisao", "precision"],
     ["cfg-mtop", "marginTop"], ["cfg-mbot", "marginBottom"],
     ["cfg-ema1", "ema1"], ["cfg-ema2", "ema2"], ["cfg-rsi", "rsi"],
@@ -1368,6 +1383,24 @@ function ligarBusca() {
   document.getElementById("m-busca")?.addEventListener("keydown", (ev) => {
     if ((ev as KeyboardEvent).key === "Enter") abrir();
   });
+}
+
+/* ---------------- cache de dados e medição de atraso ---------------- */
+const cacheCandles = new CacheLocal<import("./market").Candle[]>(30_000);
+
+let ultimoAtraso = 0;
+let ultimoAtrasoEm = 0;
+async function atrasoFonte(): Promise<number> {
+  const agora = Date.now();
+  if (agora - ultimoAtrasoEm < 60_000 && ultimoAtraso >= 0) return ultimoAtraso;
+  try {
+    const servidor = await tempoDaFonte();
+    ultimoAtraso = medirAtraso(servidor, agora);
+    ultimoAtrasoEm = agora;
+    return ultimoAtraso;
+  } catch {
+    return ultimoAtraso;
+  }
 }
 
 /* ---------------- cabeçalho OHLC, barra do objeto e períodos ---------------- */

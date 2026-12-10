@@ -82,7 +82,7 @@ Valores em hex. Verificados por WCAG 2.1 com script próprio (`sRGB`, luminânci
 | `--text` | `#E9EAEC` | 15,92:1 | Texto principal, valor de preço em destaque |
 | `--text-secondary` | `#B4B7BD` | 9,54:1 | Texto de apoio, descrição de item |
 | `--text-dim` | `#8A8E96` | 5,83:1 | Rótulo, legenda, eixo do gráfico, metadado |
-| `--text-faint` | `#6B7078` | 3,85:1 | **Decorativo apenas** — moldura de eixo, placeholder, divisor. Nunca承载 texto informativo. |
+| `--text-faint` | `#6B7078` | 3,85:1 | **Decorativo apenas** — moldura de eixo, placeholder, divisor. Nunca carrega texto informativo. |
 | `--text-inverse` | `#0E0F12` | — | Texto sobre acento ou sobre superfície clara |
 
 Hierarquia: quatro níveis, sem intermediário. `--text-faint` é o piso e não passa de 3:1
