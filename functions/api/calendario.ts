@@ -22,7 +22,8 @@ const TTL_MS = 15 * 60 * 1000;
 const TTL_ESTALADO_MS = 6 * 60 * 60 * 1000;
 
 interface Cache {
-  dados: unknown[];
+  /** texto cru da origem (sem parse: o plano free tem CPU limitado) */
+  texto: string;
   emMs: number;
 }
 
@@ -33,7 +34,12 @@ let cache: Cache | null = null;
  * em produção com 4 tentativas encadeadas). Aqui cabem no máximo 2 requisições
  * de 3 s cada — dentro do limite, com o stale cache como reserva.
  */
-async function buscarFonte(): Promise<{ dados?: unknown[]; status: number }> {
+/**
+ * Repassa o TEXTO cru da origem, sem JSON.parse: no plano gratuito o Worker
+ * tem limite de CPU e parsear o payload estourava a invocação (502 da borda).
+ * O cliente (src/scripts/calendario.ts) faz a normalização.
+ */
+async function buscarFonte(): Promise<{ texto?: string; status: number }> {
   for (const url of FONTES) {
     try {
       const resposta = await fetch(url, {
@@ -41,8 +47,8 @@ async function buscarFonte(): Promise<{ dados?: unknown[]; status: number }> {
         signal: AbortSignal.timeout(3000),
       });
       if (!resposta.ok) continue;
-      const dados = (await resposta.json()) as unknown;
-      if (Array.isArray(dados)) return { dados, status: 200 };
+      const texto = await resposta.text();
+      if (texto && texto.startsWith("[")) return { texto, status: 200 };
     } catch {
       // tenta a próxima fonte
     }
@@ -56,25 +62,30 @@ export const onRequest = async (): Promise<Response> => {
       status,
       headers: { "content-type": "application/json; charset=utf-8", ...headers },
     });
+  const texto = (corpo: string, status = 200, headers: Record<string, string> = {}) =>
+    new Response(corpo, {
+      status,
+      headers: { "content-type": "application/json; charset=utf-8", ...headers },
+    });
 
   const agora = Date.now();
 
   // 1) cache fresco
   if (cache && agora - cache.emMs < TTL_MS) {
-    return json(cache.dados, 200, { "cache-control": "public, max-age=900", "x-cache": "hit" });
+    return texto(cache.texto, 200, { "cache-control": "public, max-age=900", "x-cache": "hit" });
   }
 
   // 2) busca na fonte (janela curta, sem encadear tentativas)
   const resultado = await buscarFonte();
 
-  if (resultado.dados) {
-    cache = { dados: resultado.dados, emMs: agora };
-    return json(resultado.dados, 200, { "cache-control": "public, max-age=900", "x-cache": "miss" });
+  if (resultado.texto) {
+    cache = { texto: resultado.texto, emMs: agora };
+    return texto(resultado.texto, 200, { "cache-control": "public, max-age=900", "x-cache": "miss" });
   }
 
   // 3) último payload bom (até 6 h) — com aviso explícito no cabeçalho
   if (cache && agora - cache.emMs < TTL_ESTALADO_MS) {
-    return json(cache.dados, 200, {
+    return texto(cache.texto, 200, {
       "cache-control": "public, max-age=300",
       "x-cache": "stale",
       "x-aviso": "fonte indisponivel; servindo o ultimo payload bom",
