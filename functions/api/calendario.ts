@@ -28,14 +28,17 @@ interface Cache {
 
 let cache: Cache | null = null;
 
+/**
+ * Janela curta: a borda corta a Function por wall time e devolve 502 (medido
+ * em produção com 4 tentativas encadeadas). Aqui cabem no máximo 2 requisições
+ * de 3 s cada — dentro do limite, com o stale cache como reserva.
+ */
 async function buscarFonte(): Promise<{ dados?: unknown[]; status: number }> {
   for (const url of FONTES) {
     try {
       const resposta = await fetch(url, {
         headers: { accept: "application/json", "user-agent": "Chartix/1.0 (+calendario)" },
-        // sem timeout, uma origem pendurada estoura o limite de wall time da
-        // Function e a borda devolve 502 — o que foi medido em produção.
-        signal: AbortSignal.timeout(5000),
+        signal: AbortSignal.timeout(3000),
       });
       if (!resposta.ok) continue;
       const dados = (await resposta.json()) as unknown;
@@ -61,12 +64,8 @@ export const onRequest = async (): Promise<Response> => {
     return json(cache.dados, 200, { "cache-control": "public, max-age=900", "x-cache": "hit" });
   }
 
-  // 2) busca na fonte (com uma segunda tentativa)
-  let resultado = await buscarFonte();
-  if (!resultado.dados) {
-    await new Promise((r) => setTimeout(r, 800));
-    resultado = await buscarFonte();
-  }
+  // 2) busca na fonte (janela curta, sem encadear tentativas)
+  const resultado = await buscarFonte();
 
   if (resultado.dados) {
     cache = { dados: resultado.dados, emMs: agora };
