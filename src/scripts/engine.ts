@@ -4,6 +4,7 @@
  * crosshair e faixa de preço; responde a zoom, pan e toque.
  */
 import type { Candle } from "./market";
+import { fmtNum } from "./market.ts";
 import { Drawings, type Tool } from "./draw";
 import { macd as calcMacd, stochastic as calcStoch, atr as calcAtr, vwap as calcVwap, bollinger as calcBollinger, adx as calcAdx } from "./indicadores";
 import {
@@ -191,7 +192,7 @@ export class ChartEngine {
     }
     const candle = this.data[i];
     if (candle) {
-      out.push({ nome: "Volume", valor: candle.volume >= 1000 ? `${(candle.volume / 1000).toFixed(2)} K` : candle.volume.toFixed(2), cor: "#64748b" });
+      out.push({ nome: "Volume", valor: candle.volume >= 1000 ? `${fmtNum(candle.volume / 1000)} K` : fmtNum(candle.volume), cor: "#64748b" });
     }
     return out;
   }
@@ -628,12 +629,12 @@ export class ChartEngine {
         for (const serie of this.emas) {
           const v = serie.values[this.data.length - 1];
           if (v === null || v === undefined) continue;
-          partes.push(`EMA ${serie.period} ${v.toFixed(this.opt.precision)}`);
+          partes.push(`EMA ${serie.period} ${fmtNum(v, this.opt.precision)}`);
         }
         if (partes.length) linhas.push(partes.join("  "));
         if (this.sub === "rsi") {
           const v = this.rsiVals[this.data.length - 1];
-          if (v !== null && v !== undefined) linhas.push(`RSI ${this.rsiPeriodo} ${v.toFixed(2)}`);
+          if (v !== null && v !== undefined) linhas.push(`RSI ${this.rsiPeriodo} ${fmtNum(v)}`);
         } else if (this.sub === "macd") {
           linhas.push("MACD 12 26 9");
         } else if (this.sub === "stoch") {
@@ -666,8 +667,8 @@ export class ChartEngine {
       }
       const rotulo =
         this.opt.escala === "percent" && this.basePct > 0
-          ? `${((preco / this.basePct - 1) * 100).toFixed(2)}%`
-          : preco.toFixed(this.opt.precision);
+          ? `${fmtNum((preco / this.basePct - 1) * 100)}%`
+          : fmtNum(preco, this.opt.precision);
       ctx.fillText(rotulo, this.plotW + 6, y + 4);
     }
 
@@ -1009,7 +1010,7 @@ export class ChartEngine {
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.fillStyle = cor;
-      const tag = last.close.toFixed(last.close >= 100 ? 2 : 4);
+      const tag = fmtNum(last.close, last.close >= 100 ? 2 : 4);
       const wTag = ctx.measureText(tag).width + 10;
       ctx.fillRect(this.plotW + 2, yLast - 8, wTag, 16);
       ctx.fillStyle = "#06101f";

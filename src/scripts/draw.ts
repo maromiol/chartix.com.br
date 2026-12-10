@@ -15,6 +15,7 @@
  */
 
 import { padraoXABCD, lequeFibonacci } from "./ferramentas-set2.ts";
+import { fmtNum } from "./market.ts";
 import {
   bezierQuadratica,
   distanciaPolyline,
@@ -761,7 +762,7 @@ export class Drawings {
 
     if (s.tool === "hline") {
       linha(ctx, 0, y0, g.plotW, y0);
-      tag(ctx, p0.p.toFixed(2), g.plotW - 58, y0 - 4, cor);
+      tag(ctx, fmtNum(p0.p), g.plotW - 58, y0 - 4, cor);
       ctx.restore();
       return;
     }
@@ -840,7 +841,7 @@ export class Drawings {
       case "hray": {
         const yy = g.yOfPrice(s.pts[0].p);
         linha(ctx, x[0], yy, g.plotW, yy);
-        tag(ctx, s.pts[0].p.toFixed(2), g.plotW - 58, yy - 4, cor);
+        tag(ctx, fmtNum(s.pts[0].p), g.plotW - 58, yy - 4, cor);
         break;
       }
 
@@ -933,7 +934,7 @@ export class Drawings {
           const yy = y[0] + (y[1] - y[0]) * lv;
           ctx.globalAlpha = lv === 0.5 ? 1 : 0.75;
           linha(ctx, Math.min(x[0], x[1]), yy, Math.max(x[0], x[1]), yy);
-          tag(ctx, `${(lv * 100).toFixed(1)}%  ${g.priceOfY(yy).toFixed(2)}`, Math.max(x[0], x[1]) + 6, yy - 3, cor);
+          tag(ctx, `${fmtNum(lv * 100, 1)}%  ${fmtNum(g.priceOfY(yy))}`, Math.max(x[0], x[1]) + 6, yy - 3, cor);
         }
         ctx.globalAlpha = 1;
         break;
@@ -945,7 +946,7 @@ export class Drawings {
         const pct = (dp / (s.pts[0].p || 1)) * 100;
         const corM = dp >= 0 ? "#10b981" : "#ef4444";
         caixa(ctx, x[0], y[0], x[1], y[1], dp >= 0 ? "rgba(16,185,129,0.12)" : "rgba(239,68,68,0.12)", corM);
-        tag(ctx, `${dp >= 0 ? "+" : ""}${dp.toFixed(2)} (${pct.toFixed(2)}%)`, Math.min(x[0], x[1]) + 6, Math.min(y[0], y[1]) - 6, corM);
+        tag(ctx, `${dp >= 0 ? "+" : ""}${fmtNum(dp)} (${fmtNum(pct)}%)`, Math.min(x[0], x[1]) + 6, Math.min(y[0], y[1]) - 6, corM);
         break;
       }
 
@@ -958,7 +959,7 @@ export class Drawings {
         caixa(ctx, x[0], Math.min(entrada, alvo), x[0] + 120, Math.max(entrada, alvo), "rgba(16,185,129,0.18)", "#10b981");
         const risco = Math.abs(s.pts[0].p - s.pts[1].p);
         const ret = Math.abs(s.pts[2].p - s.pts[0].p);
-        tag(ctx, `R:R ${risco ? (ret / risco).toFixed(2) : "—"}`, x[0] + 126, entrada, "#e2e8f0");
+        tag(ctx, `R:R ${risco ? fmtNum(ret / risco) : "—"}`, x[0] + 126, entrada, "#e2e8f0");
         break;
       }
 
@@ -1006,9 +1007,9 @@ export class Drawings {
         caixa(ctx, lx, Math.min(entrada, alvo), lx + 110, Math.max(entrada, alvo), "rgba(16,185,129,0.18)", "#10b981");
         const risco = Math.abs(s.pts[0].p - s.pts[1].p);
         const retorno = Math.abs(s.pts[2].p - s.pts[0].p);
-        const rr = risco ? (retorno / risco).toFixed(2) : "—";
-        const pctRisco = ((risco / (s.pts[0].p || 1)) * 100).toFixed(2);
-        const pctRet = ((retorno / (s.pts[0].p || 1)) * 100).toFixed(2);
+        const rr = risco ? fmtNum(retorno / risco) : "—";
+        const pctRisco = fmtNum((risco / (s.pts[0].p || 1)) * 100);
+        const pctRet = fmtNum((retorno / (s.pts[0].p || 1)) * 100);
         const lado = s.tool === "rrlong" ? "Long" : "Short";
         rot(`${lado}  R:R ${rr}`, lx + 116, entrada, "#e2e8f0");
         rot(`Stop ${formatarPreco(s.pts[1].p)} (${pctRisco}%)`, lx + 116, stop, "#ef4444");
@@ -1033,7 +1034,7 @@ export class Drawings {
         linha(ctx, x[0], g.yOfPrice(precoNaRegressao(r, t0) - r.desvio), x[ultimo], g.yOfPrice(precoNaRegressao(r, t1) - r.desvio));
         ctx.setLineDash([]);
         linha(ctx, x[0], y0, x[ultimo], y1);
-        rot(`R² ${(r.r2 * 100).toFixed(0)}%`, x[ultimo] + 6, y1 - 3, cor);
+        rot(`R² ${fmtNum(r.r2 * 100, 0)}%`, x[ultimo] + 6, y1 - 3, cor);
         break;
       }
 
@@ -1069,7 +1070,7 @@ export class Drawings {
             const comp = maxVol > 0 ? (b.volume / maxVol) * largura : 0;
             ctx.fillStyle = comAlfa(cor, 0.55);
             ctx.fillRect(0, yy + 1, comp, Math.max(1, altura - 2));
-            rot(b.volume.toFixed(0), comp + 4, yy + altura / 2 + 3, cor);
+            rot(fmtNum(b.volume, 0), comp + 4, yy + altura / 2 + 3, cor);
           });
         }
         rot(formatarPreco(pMax), g.plotW - 66, yTopo - 3, cor);
@@ -1100,7 +1101,7 @@ export class Drawings {
         for (const nv of niveis) {
           ctx.globalAlpha = nv.nivel === 0.5 ? 1 : 0.75;
           linha(ctx, nv.ax, nv.ay, nv.bx, nv.by);
-          rot(`${(nv.nivel * 100).toFixed(1)}%`, Math.max(nv.ax, nv.bx) + 6, nv.ay - 3, cor);
+          rot(`${fmtNum(nv.nivel * 100, 1)}%`, Math.max(nv.ax, nv.bx) + 6, nv.ay - 3, cor);
         }
         ctx.globalAlpha = 1;
         break;
@@ -1118,7 +1119,7 @@ export class Drawings {
           ctx.globalAlpha = lv === 0 || lv === 1 ? 0.9 : 0.6;
           linha(ctx, xv, 0, xv, g.plotH);
           ctx.globalAlpha = 1;
-          rot(`${(lv * 100).toFixed(1)}%  ${formatarData(t)}`, xv + 4, 12, cor);
+          rot(`${fmtNum(lv * 100, 1)}%  ${formatarData(t)}`, xv + 4, 12, cor);
         }
         break;
       }
@@ -1207,7 +1208,7 @@ export class Drawings {
           const p = pontos[i];
           tag(ctx, rot, (p.x as number) + 6, p.y - 6, cor);
         });
-        tag(ctx, `razão AB/BC ${padrao.razao.toFixed(3)}`, pontos[0].x as number, pontos[0].y - 18, cor);
+        tag(ctx, `razão AB/BC ${fmtNum(padrao.razao, 3)}`, pontos[0].x as number, pontos[0].y - 18, cor);
         break;
       }
 
@@ -1224,7 +1225,7 @@ export class Drawings {
           ctx.moveTo(x[0] as number, y0);
           ctx.lineTo(g.plotW, yFim);
           ctx.stroke();
-          tag(ctx, `${(ln.nivel * 100).toFixed(1)}%`, g.plotW - 58, yFim - 4, cor);
+          tag(ctx, `${fmtNum(ln.nivel * 100, 1)}%`, g.plotW - 58, yFim - 4, cor);
         }
         break;
       }

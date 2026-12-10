@@ -1,4 +1,4 @@
-import { fetchCandles, fetchTicker, fmtPrice, type Candle } from "./market";
+import { fetchCandles, fetchTicker, fmtPrice, fmtNum, type Candle } from "./market";
 import { ChartEngine } from "./engine";
 import type { Tool } from "./draw";
 import { gruposFerramentas } from "./draw";
@@ -326,22 +326,22 @@ function rodarBacktest() {
 
   const m = resultado.metricas as unknown as Record<string, number>;
   const moeda = (v: number) => v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const pct = (v: number) => `${(v * 100).toFixed(2)}%`;
+  const pct = (v: number) => `${fmtNum((v * 100), 2)}%`;
 
   box.innerHTML = `
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px">
       <div><b>${resultado.operacoes.length}</b><br>operações</div>
-      <div><b>${(m.taxaAcerto ?? 0).toFixed(1)}%</b><br>acertos</div>
+      <div><b>${fmtNum((m.taxaAcerto ?? 0), 1)}%</b><br>acertos</div>
       <div><b>${moeda(m.capitalFinal ?? capitalInicial)}</b><br>capital final</div>
       <div><b>${pct(m.retornoTotal ?? 0)}</b><br>retorno</div>
       <div><b>${pct(m.drawdownMaximo ?? 0)}</b><br>drawdown máx.</div>
-      <div><b>${(m.profitFactor ?? 0).toFixed(2)}</b><br>profit factor</div>
-      <div><b>${(m.sharpe ?? 0).toFixed(2)}</b><br>Sharpe</div>
-      <div><b>${(m.sortino ?? 0).toFixed(2)}</b><br>Sortino</div>
-      <div><b>${(m.expectancy ?? 0).toFixed(3)}</b><br>expectativa</div>
-      <div><b>${(m.payoff ?? 0).toFixed(2)}</b><br>payoff</div>
+      <div><b>${fmtNum((m.profitFactor ?? 0), 2)}</b><br>profit factor</div>
+      <div><b>${fmtNum((m.sharpe ?? 0), 2)}</b><br>Sharpe</div>
+      <div><b>${fmtNum((m.sortino ?? 0), 2)}</b><br>Sortino</div>
+      <div><b>${fmtNum((m.expectancy ?? 0), 3)}</b><br>expectativa</div>
+      <div><b>${fmtNum((m.payoff ?? 0), 2)}</b><br>payoff</div>
     </div>
-    <div style="margin-top:8px">EMA ${rapida}/${lenta} · custo ${custo.toFixed(2)}% + slippage ${slippage.toFixed(2)}% por lado · capital inicial ${moeda(capitalInicial)}${stop > 0 ? ` · stop ${stop}%` : ""}${alvo > 0 ? ` · alvo ${alvo}%` : ""}</div>`;
+    <div style="margin-top:8px">EMA ${rapida}/${lenta} · custo ${fmtNum(custo, 2)}% + slippage ${fmtNum(slippage, 2)}% por lado · capital inicial ${moeda(capitalInicial)}${stop > 0 ? ` · stop ${stop}%` : ""}${alvo > 0 ? ` · alvo ${alvo}%` : ""}</div>`;
 }
 
 
@@ -839,7 +839,7 @@ async function carregarRsiMtf() {
       const classeRsi = info.rsi >= 70 ? "sc" : info.rsi <= 30 ? "sv" : "";
       const rotulo = t === "1d" ? "1D" : t === "1w" ? "1S" : t;
       linhas.push(
-        `<tr><td>${rotulo}</td><td class="${classeRsi}">${info.rsi.toFixed(2)}</td>` +
+        `<tr><td>${rotulo}</td><td class="${classeRsi}">${fmtNum(info.rsi, 2)}</td>` +
           `<td>${info.precos["30"] ? info.precos["30"].toFixed(2) : "—"}</td>` +
           `<td>${info.precos["70"] ? info.precos["70"].toFixed(2) : "—"}</td>` +
           `<td class="mtf-cor"><span class="${cor}">${seta}</span></td></tr>`,
@@ -1128,8 +1128,8 @@ function renderDados() {
     linhas.push(`<div class="sp-linha"><span></span><span>Baixa</span><span class="sp-valor">${fmtPrice(vela.low)}</span><span></span></div>`);
     linhas.push(`<div class="sp-linha"><span></span><span>Fechar</span><span class="sp-valor">${fmtPrice(vela.close)}</span><span></span></div>`);
     const varpct = vela.open ? ((vela.close - vela.open) / vela.open) * 100 : 0;
-    linhas.push(`<div class="sp-linha"><span></span><span>Variação</span><span class="sp-valor">${varpct >= 0 ? "+" : ""}${varpct.toFixed(2)}%</span><span></span></div>`);
-    linhas.push(`<div class="sp-linha"><span></span><span>Vol</span><span class="sp-valor">${vela.volume >= 1000 ? `${(vela.volume / 1000).toFixed(2)} K` : vela.volume.toFixed(2)}</span><span></span></div>`);
+    linhas.push(`<div class="sp-linha"><span></span><span>Variação</span><span class="sp-valor">${varpct >= 0 ? "+" : ""}${fmtNum(varpct, 2)}%</span><span></span></div>`);
+    linhas.push(`<div class="sp-linha"><span></span><span>Vol</span><span class="sp-valor">${vela.volume >= 1000 ? `${fmtNum((vela.volume / 1000), 2)} K` : fmtNum(vela.volume)}</span><span></span></div>`);
   } else {
     linhas.push('<div class="sp-sec">Dados</div>');
   }
@@ -1220,7 +1220,7 @@ async function carregarWatchlist() {
     const classe = p ? (p.variacao >= 0 ? "up" : "down") : "";
     li.innerHTML = `<span><b>${it.simbolo}</b></span>
       <span>${p ? fmtPrice(p.preco) : "—"}</span>
-      <span class="${classe}">${p ? `${p.variacao >= 0 ? "+" : ""}${p.variacao.toFixed(2)}%` : "—"}</span>
+      <span class="${classe}">${p ? `${p.variacao >= 0 ? "+" : ""}${fmtNum(p.variacao, 2)}%` : "—"}</span>
       <button title="remover">✕</button>`;
     li.addEventListener("click", (ev) => {
       if ((ev.target as HTMLElement).tagName === "BUTTON") return;
@@ -1364,11 +1364,11 @@ function atualizarOhlc() {
   set("oh-high", fmtPrice(alvo.high));
   set("oh-low", fmtPrice(alvo.low));
   set("oh-close", fmtPrice(alvo.close));
-  set("oh-vol", alvo.volume >= 1000 ? `${(alvo.volume / 1000).toFixed(1)}k` : alvo.volume.toFixed(1));
+  set("oh-vol", alvo.volume >= 1000 ? `${fmtNum((alvo.volume / 1000), 1)}k` : fmtNum(alvo.volume, 1));
   const varEl = document.getElementById("oh-var");
   if (varEl) {
     const v = alvo.open ? ((alvo.close - alvo.open) / alvo.open) * 100 : 0;
-    varEl.textContent = `${v >= 0 ? "+" : ""}${v.toFixed(2)}%`;
+    varEl.textContent = `${v >= 0 ? "+" : ""}${fmtNum(v)}%`;
     varEl.className = v >= 0 ? "up" : "down";
   }
 }
@@ -1569,14 +1569,14 @@ function painelFluxo() {
   const volTotal = perfil.volumeTotal;
   const poc = perfil.pontoDeControle;
   if (status) {
-    status.textContent = `perfil de volume · ${perfil.faixas.length} faixas${poc ? ` · POC ${poc.central.toFixed(2)}` : ""}`;
+    status.textContent = `perfil de volume · ${perfil.faixas.length} faixas${poc ? ` · POC ${fmtNum(poc.central, 2)}` : ""}`;
   }
   corpo.innerHTML = `
-    <div><b>${poc ? poc.central.toFixed(2) : "—"}</b>POC (ponto de controle)</div>
-    <div><b>${delta.delta.toFixed(2)}</b>delta da última vela</div>
-    <div><b>${cvd.acumuladoFinal.toFixed(2)}</b>CVD acumulado (${cvd.pontos.length} velas)</div>
-    <div><b>${volTotal.toFixed(2)}</b>volume total no perfil</div>
-    ${topo.map((f) => `<div><b>${f.precoMin.toFixed(2)}–${f.precoMax.toFixed(2)}</b>vol ${f.volume.toFixed(2)}</div>`).join("")}
+    <div><b>${poc ? fmtNum(poc.central) : "—"}</b>POC (ponto de controle)</div>
+    <div><b>${fmtNum(delta.delta, 2)}</b>delta da última vela</div>
+    <div><b>${fmtNum(cvd.acumuladoFinal, 2)}</b>CVD acumulado (${cvd.pontos.length} velas)</div>
+    <div><b>${fmtNum(volTotal, 2)}</b>volume total no perfil</div>
+    ${topo.map((f) => `<div><b>${fmtNum(f.precoMin, 2)}–${fmtNum(f.precoMax, 2)}</b>vol ${fmtNum(f.volume, 2)}</div>`).join("")}
     <div class="fl-aviso">${perfil.aviso} ${cvd.aviso} Delta por agressão, footprint e imbalance exigem trades individuais — ainda não expostos no terminal.</div>`;
 }
 
@@ -1622,7 +1622,7 @@ async function rodarScreener() {
           const preco = r.preco ?? 0;
           const variacao = r.variacao ?? 0;
           const volume = r.volume ?? 0;
-          return `<tr><td>${r.symbol}</td><td>${preco.toFixed(4)}</td><td class="${variacao >= 0 ? "up" : "down"}">${variacao >= 0 ? "+" : ""}${variacao.toFixed(2)}%</td><td>${(volume / 1000).toFixed(0)}k</td></tr>`;
+          return `<tr><td>${r.symbol}</td><td>${fmtNum(preco, 4)}</td><td class="${variacao >= 0 ? "up" : "down"}">${variacao >= 0 ? "+" : ""}${fmtNum(variacao, 2)}%</td><td>${fmtNum((volume / 1000), 0)}k</td></tr>`;
         },
       )
       .join("");
@@ -1670,12 +1670,12 @@ function calcularRiscoPainel() {
   const riscoUnit = Math.abs(entrada - stop);
   const razaoR = riscoUnit ? Math.abs(alvo - entrada) / riscoUnit : 0;
   corpo.innerHTML = `
-    <div><b>${tamanho.toFixed(6)}</b>unidades</div>
-    <div><b>${(tamanho * entrada).toFixed(2)}</b>valor da posição</div>
-    <div><b>${(tamanho * riscoUnit).toFixed(2)}</b>risco em US$</div>
-    <div><b>${razaoR.toFixed(2)}</b>R:R</div>
-    <div><b>${(alvo ? (tamanho * Math.abs(alvo - entrada)).toFixed(2) : "—")}</b>ganho potencial</div>`;
-  if (status) status.textContent = `${capital.toFixed(0)} US$ · risco ${riscoPct}%`;
+    <div><b>${fmtNum(tamanho, 6)}</b>unidades</div>
+    <div><b>${fmtNum((tamanho * entrada), 2)}</b>valor da posição</div>
+    <div><b>${fmtNum((tamanho * riscoUnit), 2)}</b>risco em US$</div>
+    <div><b>${fmtNum(razaoR, 2)}</b>R:R</div>
+    <div><b>${alvo ? fmtNum(tamanho * Math.abs(alvo - entrada)) : "—"}</b>ganho potencial</div>`;
+  if (status) status.textContent = `${fmtNum(capital, 0)} US$ · risco ${riscoPct}%`;
 }
 
 function ligarPainelRisco() {
@@ -1974,16 +1974,16 @@ async function carregarPaper() {
     const pos = d.posicoes || [];
     const perf = d.performance || {};
     corpo.innerHTML = `
-      <div><b>${conta ? conta.patrimonio.toFixed(2) : "—"}</b>patrimônio (simulação)</div>
-      <div><b>${conta ? conta.capitalLivre.toFixed(2) : "—"}</b>capital livre</div>
-      <div><b>${conta ? conta.pnlRealizado.toFixed(2) : "—"}</b>P&L realizado</div>
-      <div><b>${conta ? conta.pnlNaoRealizado.toFixed(2) : "—"}</b>P&L não realizado</div>
+      <div><b>${conta ? fmtNum(conta.patrimonio) : "—"}</b>patrimônio (simulação)</div>
+      <div><b>${conta ? fmtNum(conta.capitalLivre) : "—"}</b>capital livre</div>
+      <div><b>${conta ? fmtNum(conta.pnlRealizado) : "—"}</b>P&L realizado</div>
+      <div><b>${conta ? fmtNum(conta.pnlNaoRealizado) : "—"}</b>P&L não realizado</div>
       <div><b>${perf.totalOperacoes ?? 0}</b>operações</div>
-      <div><b>${(perf.taxaAcerto ?? 0).toFixed(1)}%</b>acertos</div>
+      <div><b>${fmtNum((perf.taxaAcerto ?? 0), 1)}%</b>acertos</div>
       ${pos
         .map(
           (p) =>
-            `<div><b>${p.simbolo}</b> ${p.direcao} ${p.quantidade} @ ${p.precoEntrada.toFixed(2)} · P&L ${(p.pnl ?? 0).toFixed(2)} · R ${(p.r ?? 0).toFixed(2)} ` +
+            `<div><b>${p.simbolo}</b> ${p.direcao} ${p.quantidade} @ ${fmtNum(p.precoEntrada, 2)} · P&L ${fmtNum((p.pnl ?? 0), 2)} · R ${fmtNum((p.r ?? 0), 2)} ` +
             `<button data-fechar="${p.id}" title="fechar">fechar</button></div>`,
         )
         .join("")}`;

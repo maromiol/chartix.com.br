@@ -408,3 +408,12 @@ export function fmtCompact(v: number): string {
     maximumFractionDigits: COMPACT_MAX_FRACTION_DIGITS,
   }).format(v);
 }
+
+/** Número no formato pt-BR (vírgula decimal, ponto de milhar). */
+export function fmtNum(valor: number, casas = 2): string {
+  if (!Number.isFinite(valor)) return "—";
+  return valor.toLocaleString("pt-BR", {
+    minimumFractionDigits: casas,
+    maximumFractionDigits: casas,
+  });
+}
