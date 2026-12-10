@@ -92,3 +92,23 @@ adequância universal fora deles.
 | Heap JS usado | **2 MB** |
 
 O motor redesenha a vela em formação a cada tick do `kline_1h` sem travar a interface.
+
+## Retorno de 10/12/2026 (onda 3: objetos, paper, alertas de indicador, calendário, acessibilidade)
+
+### Entregue e medido
+- **Painéis no terminal**: Árvore de objetos, Janela de dados, Objetos, Paper trading, Screener, Fluxo, Risco, Calendário, Lista, Alertas (preço + indicador), Config, Layouts, RSI MTF, Backtest, Replay.
+- **Barra de ferramentas**: **36 ferramentas** em 8 grupos (XABCD, Caixa de Gann e Leque de Fibonacci incluídos, com a geometria pura de `ferramentas-set2.ts`).
+- **Alertas de indicador**: RSI (nível e cruzamento 30/70), MACD (cruzamento da linha de sinal), ADX e ATR, com histerese (só rearma quando a condição volta a ser falsa).
+- **Paper trading**: motor de posições virtuais com stop/take/trailing automático, P&L realizado e não realizado, equity, histórico e métricas — endpoint `POST/GET /api/paper` (medido **200** em produção).
+- **Calidade de dados**: validação de candle, duplicatas, desordem, lacunas e rótulo de tempo (`tempo real` ≤ 60 s, `atrasado` ≤ 1 h, `histórico`, `indisponível`).
+- **Suíte**: **497 testes, 0 falha**; `tsc --noEmit` limpo; build com 5 páginas.
+
+### Defeitos encontrados e corrigidos (por mim, não pelos agentes)
+1. **Números em inglês dentro do canvas** — eixo de preço, legendas, etiquetas das ferramentas e tabela MTF usavam `toFixed` (ponto decimal). Agora usam `fmtNum` (pt-BR): conferido visualmente na captura (`48.242,28`, `48.644,28`, `48.508,23`, `490,5`).
+2. **Código morto**: `src/styles/terminal.css` (436 linhas) e `src/scripts/terminal.ts` (975 linhas) sem nenhum call site — removidos (1.411 linhas).
+3. **Painéis sem gatilho**: Árvore de objetos e Janela de dados existiam no DOM, mas não tinham botão na barra — adicionados com `data-side`, reaproveitando o wiring existente.
+4. **Calendário: 502 da borda** — causa medida: sem timeout, a origem pendurada estoura o wall time da Function. Correções: timeout de 3 s por requisição (AbortController), URL alternativa da semana seguinte, cache de reserva **no D1** (compartilhado entre isolates — a origem cai com frequência) e header `x-versao` para diagnóstico. Verificado em produção: `200`, `x-versao: 2`, `x-cache: miss`.
+5. **Falso alarme de deploy**: os deploys do Pages estão levando ~10 min; medi o 502 como falha de código quando o build antigo ainda era o vivo. O deploy real cai e o endpoint passa a responder.
+
+### Ressalva de medição
+- O status "pending" do GitHub não reflete o deploy do Pages (todos os commits ficam "pending" sem status); a verificação correta é ler a resposta do endpoint em produção.
