@@ -23,6 +23,11 @@ export interface EngineOptions {
   wick?: boolean;
   colorPrev?: boolean;
   log?: boolean;
+  escala?: "linear" | "log" | "percent";
+  barras?: number;
+  barrasDireita?: number;
+  larguraVela?: number;
+  autoEscala?: boolean;
   precision?: number;
   marginTop?: number;
   marginBottom?: number;
@@ -48,6 +53,7 @@ export class ChartEngine {
   private dpr = 1;
   private mouse: { x: number; y: number } | null = null;
   private dragging = false;
+  private ancoraAtiva: number | null = null;
   private dragX = 0;
   private dragOffset = 0;
   private opt: Required<EngineOptions>;
@@ -55,6 +61,8 @@ export class ChartEngine {
   readonly drawings = new Drawings();
   private rsiOn = false;
   private sub: "none" | "rsi" | "macd" | "stoch" | "atr" = "none";
+  private basePct = 1;
+  private escalaFixa: { min: number; max: number } | null = null;
   private limite: number | null = null;
   private emaPeriodos: number[] = [20, 50];
   private rsiPeriodo = 14;
@@ -81,6 +89,11 @@ export class ChartEngine {
       wick: options.wick ?? true,
       colorPrev: options.colorPrev ?? false,
       log: options.log ?? false,
+      escala: options.escala ?? (options.log ? "log" : "linear"),
+      barras: options.barras ?? 0,
+      barrasDireita: options.barrasDireita ?? 8,
+      larguraVela: options.larguraVela ?? 0.62,
+      autoEscala: options.autoEscala ?? true,
       precision: options.precision ?? 2,
       marginTop: options.marginTop ?? 10,
       marginBottom: options.marginBottom ?? 24,
@@ -137,6 +150,37 @@ export class ChartEngine {
   setEmaPeriodos(periodos: number[]) {
     const cores = ["#2962ff", "#f5b942", "#a78bfa", "#10b981"];
     this.setEma(periodos.map((period, i) => ({ period, color: cores[i % cores.length] })));
+  }
+
+  setEscala(modo: "linear" | "log" | "percent") {
+    this.opt.escala = modo;
+    this.opt.log = modo === "log";
+    this.draw();
+  }
+
+  setBarras(n: number) {
+    this.opt.barras = Math.max(0, Math.round(n));
+    this.bars = this.opt.barras > 0
+      ? Math.min(this.data.length, this.opt.barras)
+      : Math.min(this.data.length, Math.max(40, Math.round(this.data.length * 0.55)));
+    this.offset = Math.max(0, Math.min(this.offset, Math.max(0, this.data.length - this.bars)));
+    this.draw();
+  }
+
+  setBarrasDireita(n: number) {
+    this.opt.barrasDireita = Math.max(0, Math.round(n));
+    this.draw();
+  }
+
+  setLarguraVela(f: number) {
+    this.opt.larguraVela = Math.min(0.95, Math.max(0.1, f));
+    this.draw();
+  }
+
+  setAutoEscala(ligada: boolean) {
+    this.opt.autoEscala = ligada;
+    this.escalaFixa = ligada ? null : this.priceRange();
+    this.draw();
   }
 
   setSubIndicador(nome: "none" | "rsi" | "macd" | "stoch" | "atr") {
@@ -248,7 +292,9 @@ export class ChartEngine {
   }
 
   reset() {
-    this.bars = Math.min(this.data.length, Math.max(40, Math.round(this.data.length * 0.55)));
+    this.escalaFixa = null;
+    this.opt.autoEscala = true;
+    this.bars = this.opt.barras > 0 ? Math.min(this.data.length, this.opt.barras) : Math.min(this.data.length, Math.max(40, Math.round(this.data.length * 0.55)));
     this.offset = Math.max(0, Math.min(this.data.length - this.bars, this.maxOffset()));
     this.draw();
   }
@@ -308,13 +354,18 @@ export class ChartEngine {
   }
 
   private xOf(i: number): number {
-    const cw = this.plotW / Math.max(1, this.bars);
+    const cw = this.plotW / Math.max(1, this.bars + (this.opt.barrasDireita || 0));
     return (i + 0.5) * cw;
   }
 
   /** posição relativa do preço na escala (0 = mínimo, 1 = máximo) */
   private tOf(price: number, r: { min: number; max: number }): number {
-    if (this.opt.log && r.min > 0 && price > 0) {
+    if (this.opt.escala === "percent" && this.basePct > 0) {
+      const lo = r.min / this.basePct - 1;
+      const hi = r.max / this.basePct - 1;
+      return (price / this.basePct - 1 - lo) / (hi - lo || 1);
+    }
+    if (this.opt.escala === "log" && r.min > 0 && price > 0) {
       const lo = Math.log(r.min);
       const hi = Math.log(r.max);
       return (Math.log(price) - lo) / (hi - lo || 1);
@@ -335,7 +386,12 @@ export class ChartEngine {
     const base = this.basePreco;
     const span = base - topo;
     const t = span ? (base - y) / span : 0;
-    if (this.opt.log && r.min > 0) {
+    if (this.opt.escala === "percent" && this.basePct > 0) {
+      const lo = r.min / this.basePct - 1;
+      const hi = r.max / this.basePct - 1;
+      return this.basePct * (1 + lo + t * (hi - lo));
+    }
+    if (this.opt.escala === "log" && r.min > 0) {
       return Math.exp(Math.log(r.min) + t * (Math.log(r.max) - Math.log(r.min)));
     }
     return r.min + t * (r.max - r.min);
@@ -344,7 +400,7 @@ export class ChartEngine {
   /** preço do i-ésimo traço da grade (de cima para baixo) */
   private precoDaGrade(i: number, r: { min: number; max: number }): number {
     const t = i / 4;
-    if (this.opt.log && r.min > 0) {
+    if (this.opt.escala === "log" && r.min > 0) {
       return Math.exp(Math.log(r.max) + (Math.log(r.min) - Math.log(r.max)) * t);
     }
     return r.max - (r.max - r.min) * t;
@@ -376,9 +432,10 @@ export class ChartEngine {
       return;
     }
 
-    const r = this.priceRange();
     const vis = this.visible();
-    const cw = this.plotW / Math.max(1, this.bars);
+    this.basePct = vis.length ? vis[0].close : 1;
+    const r = this.opt.autoEscala || !this.escalaFixa ? this.priceRange() : this.escalaFixa;
+    const cw = this.plotW / Math.max(1, this.bars + (this.opt.barrasDireita || 0));
 
     // grade + eixo de preço
     ctx.strokeStyle = this.opt.grid;
@@ -395,7 +452,11 @@ export class ChartEngine {
         ctx.lineTo(this.plotW, y);
         ctx.stroke();
       }
-      ctx.fillText(preco.toFixed(this.opt.precision), this.plotW + 6, y + 4);
+      const rotulo =
+        this.opt.escala === "percent" && this.basePct > 0
+          ? `${((preco / this.basePct - 1) * 100).toFixed(2)}%`
+          : preco.toFixed(this.opt.precision);
+      ctx.fillText(rotulo, this.plotW + 6, y + 4);
     }
 
     if (this.opt.gridV) {
@@ -559,7 +620,7 @@ export class ChartEngine {
     }
 
     // série desenhada conforme o tipo escolhido
-    const bodyW = Math.max(1, cw * 0.62);
+    const bodyW = Math.max(1, cw * (this.opt.larguraVela || 0.62));
     if (this.opt.tipo === "linha" || this.opt.tipo === "area") {
       ctx.strokeStyle = this.opt.accent;
       ctx.lineWidth = 1.8;
@@ -774,6 +835,37 @@ export class ChartEngine {
   private bind() {
     const c = this.canvas;
     c.style.touchAction = "none";
+    c.tabIndex = 0;
+
+    c.onkeydown = (ev) => {
+      const passo = Math.max(1, Math.round(this.bars / 12));
+      if (ev.key === "ArrowLeft") {
+        this.offset = clamp(this.offset - passo, 0, this.maxOffset());
+        this.draw();
+        ev.preventDefault();
+      } else if (ev.key === "ArrowRight") {
+        this.offset = clamp(this.offset + passo, 0, this.maxOffset());
+        this.draw();
+        ev.preventDefault();
+      } else if (ev.key === "+" || ev.key === "=") {
+        this.bars = clamp(Math.round(this.bars * 0.85), 20, this.data.length);
+        this.draw();
+        ev.preventDefault();
+      } else if (ev.key === "-") {
+        this.bars = clamp(Math.round(this.bars * 1.15), 20, this.data.length);
+        this.draw();
+        ev.preventDefault();
+      } else if (ev.key === "0" || ev.key.toLowerCase() === "a") {
+        this.reset();
+        ev.preventDefault();
+      }
+    };
+
+    c.ondblclick = () => {
+      this.escalaFixa = null;
+      this.opt.autoEscala = true;
+      this.reset();
+    };
 
     c.onpointerdown = (ev) => {
       const rect = c.getBoundingClientRect();
@@ -786,6 +878,12 @@ export class ChartEngine {
       }
       // sem ferramenta: seleciona desenho ou inicia pan
       this.drawings.click(x, y, this.geo());
+      const idx = this.drawings.ancoraEm(x, y, this.geo());
+      if (idx !== null) {
+        this.ancoraAtiva = idx;
+        c.setPointerCapture(ev.pointerId);
+        return;
+      }
       if (this.drawings.selected !== null) {
         this.dragging = true;
         this.dragX = ev.clientX;
@@ -811,6 +909,12 @@ export class ChartEngine {
         return;
       }
 
+      if (this.ancoraAtiva !== null) {
+        this.drawings.moverPonto(this.ancoraAtiva, x, y, this.geo());
+        this.draw();
+        return;
+      }
+
       if (this.dragging) {
         if (this.drawings.selected !== null && this.drawings.tool === "none") {
           this.drawings.moveSelected(ev.movementX, ev.movementY, this.geo());
@@ -826,6 +930,7 @@ export class ChartEngine {
     c.onpointerup = (ev) => {
       if (this.drawings.tool === "brush") this.drawings.finishBrush();
       this.dragging = false;
+      this.ancoraAtiva = null;
       try { c.releasePointerCapture(ev.pointerId); } catch { /* já liberado */ }
     };
 

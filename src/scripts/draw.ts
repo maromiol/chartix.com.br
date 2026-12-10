@@ -35,6 +35,9 @@ export interface Estilo {
   largura: number;
   tracejado: number[];
   opacidade: number;
+  direita?: boolean;
+  esquerda?: boolean;
+  preenchida?: boolean;
 }
 
 export interface Shape {
@@ -76,7 +79,9 @@ export class Drawings {
   color = "#2962ff";
   selected: number | null = null;
   magnet = true;
-  estilo: Estilo = { cor: "#2962ff", largura: 1.5, tracejado: [], opacidade: 1 };
+  manterAtiva = false;
+  onToolChange?: (t: Tool) => void;
+  estilo: Estilo = { cor: "#2962ff", largura: 1.5, tracejado: [], opacidade: 1, direita: false, esquerda: false };
   private pending: Pt[] = [];
   private undoStack: Shape[][] = [];
   onChange?: () => void;
@@ -160,6 +165,11 @@ export class Drawings {
     if (this.undoStack.length > 60) this.undoStack.shift();
     this.shapes.push({ id: seq++, color: this.estilo.cor, estilo: { ...this.estilo }, ...s });
     this.onChange?.();
+    if (!this.manterAtiva) {
+      this.tool = "none";
+      this.pending = [];
+      this.onToolChange?.("none");
+    }
   }
 
   undo() {
@@ -314,6 +324,62 @@ export class Drawings {
     }
   }
 
+  /** desenha as alças (ponto inicial e final) do desenho selecionado */
+  private desenharAncoras(ctx: CanvasRenderingContext2D, s: Shape, g: Geo) {
+    ctx.save();
+    ctx.setLineDash([]);
+    ctx.globalAlpha = 1;
+    for (let i = 0; i < s.pts.length; i++) {
+      const px = g.xOfTime(s.pts[i].t);
+      if (px === null) continue;
+      const py = g.yOfPrice(s.pts[i].p);
+      const inicial = i === 0;
+      ctx.beginPath();
+      ctx.arc(px, py, inicial ? 5.5 : 4.5, 0, Math.PI * 2);
+      ctx.fillStyle = inicial ? "#2962ff" : "#0b0e15";
+      ctx.fill();
+      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = "#e2e8f0";
+      ctx.stroke();
+    }
+    // alça central (mover o objeto inteiro)
+    if (s.pts.length >= 2) {
+      const a = s.pts[0];
+      const b = s.pts[s.pts.length - 1];
+      const mx = g.xOfTime((a.t + b.t) / 2);
+      const my = g.yOfPrice((a.p + b.p) / 2);
+      if (mx !== null) {
+        ctx.beginPath();
+        ctx.arc(mx, my, 3.2, 0, Math.PI * 2);
+        ctx.fillStyle = "#94a3b8";
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  /** índice da âncora sob o cursor (para arrastar o ponto) */
+  ancoraEm(x: number, y: number, g: Geo): number | null {
+    if (this.selected === null) return null;
+    const s = this.shapes.find((sh) => sh.id === this.selected);
+    if (!s) return null;
+    for (let i = 0; i < s.pts.length; i++) {
+      const px = g.xOfTime(s.pts[i].t);
+      if (px === null) continue;
+      const py = g.yOfPrice(s.pts[i].p);
+      if (Math.hypot(px - x, py - y) <= 8) return i;
+    }
+    return null;
+  }
+
+  /** move uma âncora do desenho selecionado */
+  moverPonto(idx: number, x: number, y: number, g: Geo) {
+    const s = this.shapes.find((sh) => sh.id === this.selected);
+    if (!s || !s.pts[idx]) return;
+    s.pts[idx] = { t: g.timeAtX(x), p: g.priceOfY(y) };
+    this.onChange?.();
+  }
+
   private renderShape(ctx: CanvasRenderingContext2D, s: Shape, g: Geo, sel: boolean) {
     const est = s.estilo ?? { cor: s.color, largura: 1.5, tracejado: [], opacidade: 1 };
     const cor = est.cor;
@@ -368,9 +434,27 @@ export class Drawings {
     }
 
     switch (s.tool) {
-      case "trend":
-        if (x[1] !== null) linha(ctx, x[0], y[0], x[1], y[1]);
+      case "trend": {
+        if (x[1] === null) break;
+        let ax = x[0];
+        let ay = y[0];
+        let bx = x[1];
+        let by = y[1];
+        const dx = bx - ax;
+        const dy = by - ay;
+        if (dx !== 0) {
+          if (est.direita) {
+            const k = (g.plotW - bx) / dx;
+            if (k > 0) { bx += dx * k; by += dy * k; }
+          }
+          if (est.esquerda) {
+            const k = (0 - ax) / dx;
+            if (k < 0) { ax += dx * k; ay += dy * k; }
+          }
+        }
+        linha(ctx, ax, ay, bx, by);
         break;
+      }
 
       case "ray": {
         if (x[1] === null) break;
@@ -403,13 +487,17 @@ export class Drawings {
 
       case "rect":
         if (x[1] === null) break;
-        caixa(ctx, x[0], y[0], x[1], y[1], "rgba(41,98,255,0.10)");
+        caixa(ctx, x[0], y[0], x[1], y[1], est.preenchida ? comAlfa(cor, 0.14) : "transparent");
         break;
 
       case "ellipse": {
         if (x[1] === null) break;
         ctx.beginPath();
         ctx.ellipse((x[0] + x[1]) / 2, (y[0] + y[1]) / 2, Math.abs(x[1] - x[0]) / 2, Math.abs(y[1] - y[0]) / 2, 0, 0, Math.PI * 2);
+        if (est.preenchida) {
+          ctx.fillStyle = comAlfa(cor, 0.14);
+          ctx.fill();
+        }
         ctx.stroke();
         break;
       }
@@ -421,8 +509,10 @@ export class Drawings {
         ctx.lineTo(x[1], y[1]);
         ctx.lineTo(x[2], y[2]);
         ctx.closePath();
-        ctx.fillStyle = "rgba(41,98,255,0.08)";
-        ctx.fill();
+        if (est.preenchida) {
+          ctx.fillStyle = comAlfa(cor, 0.14);
+          ctx.fill();
+        }
         ctx.stroke();
         break;
       }
@@ -525,6 +615,7 @@ export class Drawings {
         ctx.stroke();
       }
     }
+    if (sel) this.desenharAncoras(ctx, s, g);
     ctx.restore();
   }
 }
@@ -557,4 +648,14 @@ function tag(ctx: CanvasRenderingContext2D, texto: string, x: number, y: number,
   ctx.fillStyle = cor;
   ctx.fillText(texto, x + 2, y);
   ctx.restore();
+}
+
+/** converte #rrggbb em rgba com transparência */
+function comAlfa(cor: string, alfa: number): string {
+  const hex = cor.replace("#", "");
+  if (hex.length !== 6) return cor;
+  const r = parseInt(hex.slice(0, 2), 16);
+  const g = parseInt(hex.slice(2, 4), 16);
+  const b = parseInt(hex.slice(4, 6), 16);
+  return `rgba(${r},${g},${b},${alfa})`;
 }

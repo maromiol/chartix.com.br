@@ -8,6 +8,8 @@ const status = document.getElementById("m-status");
 const priceEl = document.getElementById("m-price");
 
 let engine: ChartEngine | null = null;
+let paineis: ChartEngine[] = [];
+let nGrade = 1;
 let symbol = "BTCUSDT";
 let tf = "1h";
 let emaOn = true;
@@ -79,6 +81,7 @@ async function load() {
     if (seq !== loadSeq) return;
     candles = novos;
     engine.setData(candles);
+    for (const p of paineis) if (p !== engine) p.setData(candles.slice());
     const desenhos = await carregarDesenhos(sym, tfs);
     if (seq !== loadSeq) return;
     engine.loadDrawings(desenhos);
@@ -327,6 +330,65 @@ function rodarBacktest() {
 }
 
 
+/* ---------------- timeframes favoritos ---------------- */
+const TFS_TODOS = ["1m", "3m", "5m", "15m", "30m", "1h", "2h", "4h", "6h", "8h", "12h", "1d", "3d", "1w", "1M"];
+const TFS_PADRAO = ["5m", "15m", "1h", "4h", "1d", "1w"];
+
+function tfsFavoritos(): string[] {
+  const cfg = lerConfig();
+  const bruto = typeof cfg.tfs === "string" ? cfg.tfs : "";
+  const lista = bruto ? bruto.split(",").filter((t) => TFS_TODOS.includes(t)) : [];
+  return lista.length ? lista : TFS_PADRAO;
+}
+
+function renderTfBar() {
+  const barra = document.getElementById("m-tfs");
+  if (!barra) return;
+  barra.innerHTML = "";
+  for (const t of tfsFavoritos()) {
+    const b = document.createElement("button");
+    b.className = "m-btn";
+    b.dataset.tf = t;
+    b.textContent = t === "1d" ? "1D" : t === "1w" ? "1S" : t === "1M" ? "1Mês" : t;
+    b.setAttribute("aria-pressed", String(t === tf));
+    b.addEventListener("click", () => {
+      tf = t;
+      barra.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+      void load();
+    });
+    barra.appendChild(b);
+  }
+  // se o timeframe atual não está entre os favoritos, inclui um botão para ele
+  if (!tfsFavoritos().includes(tf)) {
+    const b = document.createElement("button");
+    b.className = "m-btn";
+    b.dataset.tf = tf;
+    b.textContent = tf;
+    b.setAttribute("aria-pressed", "true");
+    barra.appendChild(b);
+  }
+}
+
+function lerTfsDaTela(): string[] {
+  const marcados = Array.from(document.querySelectorAll<HTMLInputElement>("[data-tfop]"))
+    .filter((c) => c.checked)
+    .map((c) => c.dataset.tfop as string);
+  const ordem = ((document.getElementById("cfg-tforder") as HTMLInputElement | null)?.value || "")
+    .split(",")
+    .map((t) => t.trim())
+    .filter((t) => marcados.includes(t));
+  const resto = TFS_TODOS.filter((t) => marcados.includes(t) && !ordem.includes(t));
+  return [...ordem, ...resto];
+}
+
+function pintarTfsNaTela(lista: string[]) {
+  document.querySelectorAll<HTMLInputElement>("[data-tfop]").forEach((c) => {
+    c.checked = lista.includes(c.dataset.tfop as string);
+  });
+  const campo = document.getElementById("cfg-tforder") as HTMLInputElement | null;
+  if (campo && !campo.value) campo.value = lista.join(",");
+}
+
 /* ---------------- configurações ---------------- */
 const CFG_KEY = "config:grafico";
 
@@ -346,7 +408,10 @@ function coletarConfig(): Record<string, string | number | boolean> {
   const v = (id: string) => campo(id)?.value ?? "";
   const c = (id: string) => Boolean((campo(id) as HTMLInputElement | null)?.checked);
   return {
-    tipo: v("cfg-tipo"), painel: v("cfg-painel"),
+    tfs: lerTfsDaTela().join(","),
+    tipo: v("cfg-tipo"), painel: v("cfg-painel"), escala: v("cfg-escala"),
+    barras: Number(v("cfg-barras") || 0), direita: Number(v("cfg-direita") || 0),
+    largvela: Number(v("cfg-largvela") || 0.62), autoescala: c("cfg-autoescala"),
     up: v("cfg-up"), down: v("cfg-down"), colorPrev: c("cfg-colorprev"),
     body: c("cfg-corpo"), border: c("cfg-borda"), wick: c("cfg-pavio"),
     bg: v("cfg-bg"), gridH: c("cfg-gradeh"), gridV: c("cfg-gradev"),
@@ -356,6 +421,7 @@ function coletarConfig(): Record<string, string | number | boolean> {
     ema1: Number(v("cfg-ema1") || 20), ema2: Number(v("cfg-ema2") || 50), rsi: Number(v("cfg-rsi") || 14),
     cor: v("cfg-cor"), largura: Number(v("cfg-largura") || 2), traco: v("cfg-traco"),
     opacidade: Number(v("cfg-opacidade") || 1), alvo: v("cfg-alvo"), magnet: c("cfg-magnet"),
+    dir: c("cfg-dir"), esq: c("cfg-esq"), keep: c("cfg-keep"), preenchida: c("cfg-preenchida"),
     btRapida: Number(v("bt-rapida") || 20), btLenta: Number(v("bt-lenta") || 50),
     btCapital: Number(v("bt-capital") || 10000), btCusto: Number(v("bt-custo") || 0.05),
     btSlippage: Number(v("bt-slippage") || 0.02),
@@ -399,14 +465,24 @@ function aplicarNoMotor() {
       largura: Number(c.largura ?? 2),
       tracejado: traco === "0" ? [] : traco.split(",").map(Number),
       opacidade: Number(c.opacidade ?? 1),
+      direita: Boolean(c.dir),
+      esquerda: Boolean(c.esq),
+      preenchida: Boolean(c.preenchida),
     },
     c.alvo === "selecionado",
   );
   engine.drawings.magnet = Boolean(c.magnet);
+  engine.drawings.manterAtiva = Boolean(c.keep);
   engine.setEmaPeriodos([Number(c.ema1 ?? 20), Number(c.ema2 ?? 50)]);
   engine.setRsiPeriodo(Number(c.rsi ?? 14));
   engine.setSubIndicador((String(c.painel || "rsi") as "rsi" | "macd" | "stoch" | "atr"));
+  engine.setEscala((String(c.escala || "linear") as "linear" | "log" | "percent"));
+  engine.setLarguraVela(Number(c.largvela ?? 0.62));
+  engine.setBarras(Number(c.barras ?? 0));
+  engine.setBarrasDireita(Number(c.direita ?? 8));
+  engine.setAutoEscala(c.autoescala === undefined ? true : Boolean(c.autoescala));
   engine.drawings.onChange?.();
+  for (const p of paineis) if (p !== engine) aplicarOpcoesEm(p);
 }
 
 function aplicarConfig() {
@@ -418,7 +494,9 @@ function aplicarConfig() {
     else el.value = String(v);
   };
   const pares: [string, string][] = [
-    ["cfg-tipo", "tipo"], ["cfg-painel", "painel"],
+    ["cfg-tipo", "tipo"], ["cfg-painel", "painel"], ["cfg-escala", "escala"],
+    ["cfg-barras", "barras"], ["cfg-direita", "direita"], ["cfg-largvela", "largvela"],
+    ["cfg-autoescala", "autoescala"],
     ["cfg-up", "up"], ["cfg-down", "down"], ["cfg-colorprev", "colorPrev"],
     ["cfg-corpo", "body"], ["cfg-borda", "border"], ["cfg-pavio", "wick"],
     ["cfg-bg", "bg"], ["cfg-gradeh", "gridH"], ["cfg-gradev", "gridV"],
@@ -428,10 +506,16 @@ function aplicarConfig() {
     ["cfg-ema1", "ema1"], ["cfg-ema2", "ema2"], ["cfg-rsi", "rsi"],
     ["cfg-cor", "cor"], ["cfg-largura", "largura"], ["cfg-traco", "traco"],
     ["cfg-opacidade", "opacidade"], ["cfg-alvo", "alvo"], ["cfg-magnet", "magnet"],
+    ["cfg-dir", "dir"], ["cfg-esq", "esq"], ["cfg-keep", "keep"], ["cfg-preenchida", "preenchida"],
     ["bt-rapida", "btRapida"], ["bt-lenta", "btLenta"], ["bt-capital", "btCapital"],
     ["bt-custo", "btCusto"], ["bt-slippage", "btSlippage"],
   ];
   for (const [id, chave] of pares) set(id, cfg[chave]);
+  const tfsSalvos = typeof cfg.tfs === "string" && cfg.tfs ? cfg.tfs.split(",") : TFS_PADRAO;
+  pintarTfsNaTela(tfsSalvos);
+  const campoTf = document.getElementById("cfg-tforder") as HTMLInputElement | null;
+  if (campoTf) campoTf.value = tfsSalvos.join(",");
+  renderTfBar();
   aplicarNoMotor();
 }
 
@@ -448,6 +532,15 @@ function ligarConfig() {
       document.querySelectorAll<HTMLElement>(".cfg-body").forEach((painel) => {
         painel.hidden = painel.dataset.pane !== alvo;
       });
+    });
+  });
+
+  document.querySelectorAll("[data-tfop], #cfg-tforder").forEach((el) => {
+    el.addEventListener("input", () => {
+      const lista = lerTfsDaTela();
+      if (!lista.length) return;
+      renderTfBar();
+      gravarConfig();
     });
   });
 
@@ -724,7 +817,7 @@ function aplicarVelaAoVivo(c: Candle) {
   const ult = candles[candles.length - 1];
   if (ult && c.time === ult.time) candles[candles.length - 1] = c;
   else if (!ult || c.time > ult.time) candles.push(c);
-  engine?.atualizarVela(c);
+  for (const p of paineis) p.atualizarVela(c);
   if (priceEl) priceEl.textContent = fmtPrice(c.close);
   const cab = document.getElementById("m-last");
   if (cab) cab.textContent = fmtPrice(c.close);
@@ -772,6 +865,56 @@ function abrirStream() {
     if (st) st.textContent = "reconectando…";
     wsTimer = window.setTimeout(abrirStream, 3000);
   };
+}
+
+/* ---------------- múltiplos gráficos (até 16, como o TV) ---------------- */
+function opcoesDoPainel() {
+  const c = coletarConfig();
+  return {
+    tipo: String(c.tipo || "candle") as "candle" | "vazia" | "heikin" | "barra" | "linha" | "area",
+    up: String(c.up), down: String(c.down), colorPrev: Boolean(c.colorPrev),
+    body: Boolean(c.body), border: Boolean(c.border), wick: Boolean(c.wick),
+    bg: String(c.bg), gridH: Boolean(c.gridH), gridV: Boolean(c.gridV),
+    crosshair: Boolean(c.crosshair), volume: Boolean(c.volume),
+    watermark: String(c.watermark || ""), precision: Number(c.precision),
+    marginTop: Number(c.marginTop), marginBottom: Number(c.marginBottom),
+  };
+}
+
+function aplicarOpcoesEm(eng: ChartEngine) {
+  const c = coletarConfig();
+  eng.setOptions(opcoesDoPainel());
+  eng.setEmaPeriodos([Number(c.ema1 ?? 20), Number(c.ema2 ?? 50)]);
+  eng.setRsiPeriodo(Number(c.rsi ?? 14));
+  eng.setSubIndicador(String(c.painel || "rsi") as "rsi" | "macd" | "stoch" | "atr");
+  eng.setEscala(String(c.escala || "linear") as "linear" | "log" | "percent");
+  eng.setLarguraVela(Number(c.largvela ?? 0.62));
+  eng.setBarras(Number(c.barras ?? 0));
+  eng.setBarrasDireita(Number(c.direita ?? 8));
+  eng.setAutoEscala(c.autoescala === undefined ? true : Boolean(c.autoescala));
+}
+
+function montarGrade(n: number) {
+  const grade = document.getElementById("m-grade");
+  if (!grade || !engine) return;
+  nGrade = Math.max(1, Math.min(16, n));
+  grade.dataset.n = String(nGrade);
+
+  const existentes = Array.from(grade.querySelectorAll<HTMLElement>(".pane"));
+  for (let i = 1; i < existentes.length; i++) existentes[i].remove();
+
+  paineis = [engine];
+  for (let i = 1; i < nGrade; i++) {
+    const div = document.createElement("div");
+    div.className = "pane";
+    const cv = document.createElement("canvas");
+    div.appendChild(cv);
+    grade.appendChild(div);
+    const novo = new ChartEngine(cv, { volume: true });
+    if (candles.length) novo.setData(candles.slice());
+    paineis.push(novo);
+  }
+  for (const p of paineis) aplicarOpcoesEm(p);
 }
 
 /* ---------------- watchlist (D1) ---------------- */
@@ -871,6 +1014,9 @@ function ligarBusca() {
     void load();
   };
   document.getElementById("m-abrir")?.addEventListener("click", abrir);
+  document.getElementById("m-layout")?.addEventListener("change", (ev) => {
+    montarGrade(Number((ev.target as HTMLSelectElement).value));
+  });
   document.getElementById("m-busca")?.addEventListener("keydown", (ev) => {
     if ((ev as KeyboardEvent).key === "Enter") abrir();
   });
@@ -878,15 +1024,21 @@ function ligarBusca() {
 
 if (canvas) {
   engine = new ChartEngine(canvas, { volume: true });
+  engine.drawings.onToolChange = (t) => {
+    const sel = document.getElementById("m-tool") as HTMLSelectElement | null;
+    if (sel) sel.value = t;
+  };
   engine.drawings.onChange = () => {
     salvarDesenhos(engine!.drawings.serialize());
   };
+  paineis = [engine];
   (window as unknown as { __chartix: ChartEngine }).__chartix = engine;
   bind();
   ligarConfig();
   ligarAlertas();
   ligarLayouts();
   ligarMtf();
+  renderTfBar();
   ligarWatchlist();
   ligarBusca();
   aplicarConfig();
