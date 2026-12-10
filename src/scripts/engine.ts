@@ -5,7 +5,15 @@
  */
 import type { Candle } from "./market";
 import { Drawings, type Tool } from "./draw";
-import { macd as calcMacd, stochastic as calcStoch, atr as calcAtr } from "./indicadores";
+import { macd as calcMacd, stochastic as calcStoch, atr as calcAtr, vwap as calcVwap, bollinger as calcBollinger, adx as calcAdx } from "./indicadores";
+import {
+  supertrend as calcSupertrend, donchian as calcDonchian,
+  keltner as calcKeltner, envelopes as calcEnvelopes, ichimoku as calcIchimoku,
+  parabolicSar as calcSar, hma as calcHma, dema as calcDema, tema as calcTema,
+  vwma as calcVwma, regressaoLinear as calcRegressao, cci as calcCci,
+  mfi as calcMfi, roc as calcRoc, williamsR as calcWilliams, trix as calcTrix,
+  awesomeOscillator as calcAo, ultimateOscillator as calcUltimate,
+} from "./indicadores-extras";
 
 export interface EngineOptions {
   up?: string;
@@ -63,10 +71,12 @@ export class ChartEngine {
   private ro: ResizeObserver;
   readonly drawings = new Drawings();
   private rsiOn = false;
-  private sub: "none" | "rsi" | "macd" | "stoch" | "atr" = "none";
+  private sub: "none" | "rsi" | "macd" | "stoch" | "atr" | "adx" | "cci" | "mfi" | "roc" | "williams" | "trix" | "ao" | "ultimate" = "none";
   private basePct = 1;
   private escalaFixa: { min: number; max: number } | null = null;
   private rotuloSimbolo = "";
+  private overlayIds: string[] = [];
+  private overlaySeries: { id: string; rotulo: string; cor: string; valores: (number | null)[] }[] = [];
   private rotuloTf = "";
   private limite: number | null = null;
   private emaPeriodos: number[] = [20, 50];
@@ -225,6 +235,12 @@ export class ChartEngine {
     this.draw();
   }
 
+  setOverlays(ids: string[]) {
+    this.overlayIds = ids;
+    this.recalcularIndicadores();
+    this.draw();
+  }
+
   setRotulos(simbolo: string, timeframe: string) {
     this.rotuloSimbolo = simbolo;
     this.rotuloTf = timeframe;
@@ -262,7 +278,7 @@ export class ChartEngine {
     this.draw();
   }
 
-  setSubIndicador(nome: "none" | "rsi" | "macd" | "stoch" | "atr") {
+  setSubIndicador(nome: "none" | "rsi" | "macd" | "stoch" | "atr" | "adx" | "cci" | "mfi" | "roc" | "williams" | "trix" | "ao" | "ultimate") {
     this.sub = nome;
     this.rsiOn = nome === "rsi";
     if (nome === "rsi") this.rsiVals = rsi(this.data.map((c) => c.close), this.rsiPeriodo);
@@ -408,10 +424,84 @@ export class ChartEngine {
   }
 
   /** mantém médias e RSI em sincronia com os dados atuais */
+  /** painel de oscilador genérico (0–100 ou escala automática) */
+  private painelGenerico(): { rotulo: string; valores: (number | null)[]; escala: "pct" | "auto" } | null {
+    const a = this.data.map((x) => x.high);
+    const b = this.data.map((x) => x.low);
+    const c = this.data.map((x) => x.close);
+    const v = this.data.map((x) => x.volume);
+    switch (this.sub) {
+      case "adx": return { rotulo: "ADX 14", valores: calcAdx(a, b, c, 14), escala: "pct" };
+      case "cci": return { rotulo: "CCI 20", valores: calcCci(a, b, c, 20), escala: "auto" };
+      case "mfi": return { rotulo: "MFI 14", valores: calcMfi(a, b, c, v), escala: "pct" };
+      case "roc": return { rotulo: "ROC 10", valores: calcRoc(c, 10), escala: "auto" };
+      case "williams": return { rotulo: "Williams %R 14", valores: calcWilliams(a, b, c, 14), escala: "pct" };
+      case "trix": return { rotulo: "TRIX 15", valores: calcTrix(c, 15), escala: "auto" };
+      case "ao": return { rotulo: "AO 5/34", valores: calcAo(a, b, 5, 34), escala: "auto" };
+      case "ultimate": return { rotulo: "Ultimate 7/14/28", valores: calcUltimate(a, b, c, 7, 14, 28), escala: "pct" };
+      default: return null;
+    }
+  }
+
+  private recalcularOverlays() {
+    const c = this.data.map((x) => x.close);
+    const a = this.data.map((x) => x.high);
+    const b = this.data.map((x) => x.low);
+    const v = this.data.map((x) => x.volume);
+    const out: { id: string; rotulo: string; cor: string; valores: (number | null)[] }[] = [];
+    const add = (id: string, rotulo: string, cor: string, valores: (number | null)[]) => out.push({ id, rotulo, cor, valores });
+
+    for (const id of this.overlayIds) {
+      if (id === "bollinger") {
+        const bb = calcBollinger(c, 20, 2);
+        add("bb.sup", "BB superior", "#2962ff", bb.sup);
+        add("bb.inf", "BB inferior", "#2962ff", bb.inf);
+        add("bb.media", "BB média 20", "#f5b942", bb.media);
+      } else if (id === "vwap") {
+        add("vwap", "VWAP", "#10b981", calcVwap(a, b, c, v));
+      } else if (id === "supertrend") {
+        add("st", "Supertrend 10/3", "#e879f9", calcSupertrend(a, b, c, 10, 3).linha);
+      } else if (id === "donchian") {
+        const d = calcDonchian(a, b, 20);
+        add("dc.sup", "Donchian sup", "#38bdf8", d.superior);
+        add("dc.inf", "Donchian inf", "#38bdf8", d.inferior);
+      } else if (id === "keltner") {
+        const k = calcKeltner(a, b, c, 20, 2);
+        add("kc.sup", "Keltner sup", "#fb923c", k.superior);
+        add("kc.inf", "Keltner inf", "#fb923c", k.inferior);
+      } else if (id === "envelopes") {
+        const en = calcEnvelopes(c, 20, 2.5);
+        add("env.sup", "Envelope sup", "#94a3b8", en.superior);
+        add("env.inf", "Envelope inf", "#94a3b8", en.inferior);
+      } else if (id === "ichimoku") {
+        const ic = calcIchimoku(a, b, c);
+        add("tenkan", "Tenkan 9", "#22d3ee", ic.tenkan);
+        add("kijun", "Kijun 26", "#f472b6", ic.kijun);
+        add("senkouA", "Senkou A", "#a3e635", ic.senkouA);
+        add("senkouB", "Senkou B", "#facc15", ic.senkouB);
+      } else if (id === "sar") {
+        add("sar", "Parabolic SAR", "#fb7185", calcSar(a, b));
+      } else if (id === "hma") {
+        add("hma", "HMA 16", "#c084fc", calcHma(c, 16));
+      } else if (id === "dema") {
+        add("dema", "DEMA 20", "#2dd4bf", calcDema(c, 20));
+      } else if (id === "tema") {
+        add("tema", "TEMA 20", "#60a5fa", calcTema(c, 20));
+      } else if (id === "vwma") {
+        add("vwma", "VWMA 20", "#facc15", calcVwma(c, v, 20));
+      } else if (id === "regressao") {
+        const rg = calcRegressao(c, 14) as { linha?: (number | null)[] };
+        add("reg", "Regressão 14", "#e2e8f0", rg.linha ?? []);
+      }
+    }
+    this.overlaySeries = out;
+  }
+
   private recalcularIndicadores() {
     const closes = this.data.map((c) => c.close);
     for (const serie of this.emas) serie.values = ema(closes, serie.period);
     this.rsiVals = this.rsiOn ? rsi(closes, this.rsiPeriodo) : [];
+    this.recalcularOverlays();
   }
 
   private visible(): Candle[] {
@@ -729,7 +819,67 @@ export class ChartEngine {
         ctx.stroke();
         ctx.lineWidth = 1;
         ctx.fillText("ATR 14", 6, top + 12);
+      } else {
+        const g = this.painelGenerico();
+        if (g) {
+          let min = Infinity;
+          let max = -Infinity;
+          for (let i = 0; i < vis.length; i++) {
+            const val = g.valores[this.offset + i];
+            if (val === null || val === undefined) continue;
+            min = Math.min(min, val);
+            max = Math.max(max, val);
+          }
+          if (Number.isFinite(min) && Number.isFinite(max)) {
+            const base = g.escala === "pct" ? 0 : Math.min(0, min);
+            const topo = g.escala === "pct" ? 100 : Math.max(0, max);
+            const faixa = topo - base || 1;
+            ctx.strokeStyle = "#a78bfa";
+            ctx.lineWidth = 1.3;
+            ctx.beginPath();
+            let comecou = false;
+            for (let i = 0; i < vis.length; i++) {
+              const val = g.valores[this.offset + i];
+              if (val === null || val === undefined) continue;
+              const x = this.xOf(i);
+              const y = top + h - ((val - base) / faixa) * (h - 6);
+              if (!comecou) { ctx.moveTo(x, y); comecou = true; } else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+            ctx.lineWidth = 1;
+            if (g.escala === "auto" && min < 0) {
+              const yZero = top + h - ((0 - base) / faixa) * (h - 6);
+              ctx.strokeStyle = "rgba(148,163,184,0.4)";
+              ctx.setLineDash([3, 3]);
+              ctx.beginPath();
+              ctx.moveTo(0, yZero);
+              ctx.lineTo(this.plotW, yZero);
+              ctx.stroke();
+              ctx.setLineDash([]);
+            }
+            ctx.fillStyle = this.opt.text;
+            ctx.fillText(g.rotulo, 6, top + 12);
+          }
+        }
       }
+    }
+
+    // sobreposições de indicadores
+    for (const ov of this.overlaySeries) {
+      ctx.save();
+      ctx.strokeStyle = ov.cor;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      let comecou = false;
+      for (let i = 0; i < vis.length; i++) {
+        const v = ov.valores[this.offset + i];
+        if (v === null || v === undefined || !Number.isFinite(v)) continue;
+        const x = this.xOf(i);
+        const y = this.yOf(v, r);
+        if (!comecou) { ctx.moveTo(x, y); comecou = true; } else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      ctx.restore();
     }
 
     // série desenhada conforme o tipo escolhido

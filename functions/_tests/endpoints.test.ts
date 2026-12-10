@@ -9,6 +9,9 @@ function bancoFalso() {
   const consultas: string[] = [];
   return {
     consultas,
+    async batch(statements: { run(): Promise<unknown> }[]) {
+      return { results: await Promise.all(statements.map((st) => st.run())) };
+    },
     prepare(sql: string) {
       consultas.push(sql);
       const stmt = {

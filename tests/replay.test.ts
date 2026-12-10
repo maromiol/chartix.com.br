@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-const { criarReplay } = await import("../src/scripts/replay.ts");
+const { criarReplay, timestampParaInput, inputParaTimestamp } = await import("../src/scripts/replay.ts");
 
 interface VelaReplay {
   time: number;
@@ -86,6 +86,13 @@ test("o seletor de data posiciona o replay na vela correspondente", () => {
   assert.equal(replay.indice, 3);
   replay.irParaData(1700000000 + 2.5 * 3600);
   assert.equal(replay.indice, 3, "data entre velas posiciona na primeira vela futura");
+});
+
+test("o conversor de data do replay troca timestamp e input local", () => {
+  const ts = 1700000000;
+  const input = timestampParaInput(ts);
+  assert.match(input, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
+  assert.equal(inputParaTimestamp(input), Math.floor(new Date(input).getTime() / 1000));
 });
 
 test("o callback de mudança é chamado a cada avanço", () => {

@@ -152,21 +152,25 @@ export function rodarBacktest(velas: CandleBacktest[], config: ConfigBacktest): 
 
     if (posicao) {
       const referencia = posicao.precoReferenciaEntrada;
-      const picoPosicao = Math.max(posicao.maiorPreco, vela.high);
-      posicao.maiorPreco = picoPosicao;
+      // O trailing usa o pico anterior: o topo da vela atual ainda pode vir
+      // depois da mínima que dispara o stop.
+      const picoAnterior = posicao.maiorPreco;
 
       let motivo: MotivoSaida | null = null;
       let precoReferenciaSaida = 0;
 
       if (stopLoss !== null && vela.low <= referencia * (1 - stopLoss)) {
         motivo = "stop_loss";
-        precoReferenciaSaida = referencia * (1 - stopLoss);
+        const nivel = referencia * (1 - stopLoss);
+        precoReferenciaSaida = Math.min(nivel, vela.open);
       } else if (takeProfit !== null && vela.high >= referencia * (1 + takeProfit)) {
         motivo = "take_profit";
-        precoReferenciaSaida = referencia * (1 + takeProfit);
-      } else if (trailingStop !== null && vela.low <= picoPosicao * (1 - trailingStop)) {
+        const nivel = referencia * (1 + takeProfit);
+        precoReferenciaSaida = Math.max(nivel, vela.open);
+      } else if (trailingStop !== null && vela.low <= picoAnterior * (1 - trailingStop)) {
         motivo = "trailing_stop";
-        precoReferenciaSaida = picoPosicao * (1 - trailingStop);
+        const nivel = picoAnterior * (1 - trailingStop);
+        precoReferenciaSaida = Math.min(nivel, vela.open);
       } else if (expiracao !== null && posicao.velasAbertas + 1 >= expiracao) {
         motivo = "expiracao";
         precoReferenciaSaida = vela.close;
@@ -174,6 +178,8 @@ export function rodarBacktest(velas: CandleBacktest[], config: ConfigBacktest): 
         motivo = "sinal";
         precoReferenciaSaida = vela.close;
       }
+
+      posicao.maiorPreco = Math.max(picoAnterior, vela.high);
 
       if (motivo) {
         const precoSaida = precoReferenciaSaida * (1 - custoLado);

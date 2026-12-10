@@ -11,5 +11,5 @@ export interface D1Stmt {
 
 export interface D1 {
   prepare(sql: string): D1Stmt;
-  batch<T = unknown>(statements: D1Stmt[]): Promise<{ results?: T[] }>;
+  batch(statements: D1Stmt[]): Promise<{ results?: unknown[] }>;
 }

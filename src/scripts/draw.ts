@@ -30,15 +30,17 @@ import {
   type AmostraSerie,
   type Ponto2D,
   type ProvedorSerie,
-} from "./draw-extras";
+} from "./draw-extras.ts";
 
 export {
   CATALOGO_FERRAMENTAS,
   FERRAMENTAS_NOVAS,
   IDS_FERRAMENTAS_NOVAS,
+  gruposFerramentas,
   rotuloFerramenta,
+  type GrupoFerramentas,
   type ItemFerramenta,
-} from "./draw-extras";
+} from "./draw-extras.ts";
 
 export type Tool =
   | "none"
@@ -123,7 +125,7 @@ const PONTOS: Record<Exclude<Tool, "none">, number> = {
   text: 1, measure: 2, pos: 3, brush: -1, eraser: 1,
   /* --- ferramentas novas --- */
   prange: 2, daterange: 2, rrlong: 3, rrshort: 3,
-  regressao: 2, vprofile: 2,
+  regressao: 3, vprofile: 2,
   gannfan: 2, fibchan: 3, fibtime: 2,
   rotrect: 3, bezier: 3,
   elliott: 5, ellcorr: 3,
@@ -263,6 +265,9 @@ export class Drawings {
   undo() {
     const anterior = this.undoStack.pop();
     if (!anterior) return;
+    // guarda o estado atual para o "refazer" funcionar depois de desfazer
+    this.refazerPilha.push(this.snapshot());
+    if (this.refazerPilha.length > 60) this.refazerPilha.shift();
     this.shapes = anterior;
     this.selected = null;
     this.onChange?.();
@@ -586,6 +591,20 @@ export class Drawings {
   }
 
   /* ---------------- desenho ---------------- */
+
+  /** amostras (tempo, preço, volume) do intervalo, quando há provedor de série */
+  private amostrasDaFaixa(t0: number, t1: number): AmostraSerie[] {
+    if (!this.provedorSerie) return [];
+    const a = Math.min(t0, t1);
+    const b = Math.max(t0, t1);
+    try {
+      const lista = this.provedorSerie(a, b);
+      return Array.isArray(lista) ? lista : [];
+    } catch {
+      return [];
+    }
+  }
+
   render(ctx: CanvasRenderingContext2D, g: Geo) {
     for (const s of this.shapes) {
       if (s.hidden) continue;
@@ -682,6 +701,11 @@ export class Drawings {
   private renderShape(ctx: CanvasRenderingContext2D, s: Shape, g: Geo, sel: boolean) {
     const est = s.estilo ?? { cor: s.color, largura: 1.5, tracejado: [], opacidade: 1 };
     const cor = est.cor;
+    /** rótulo de texto (some quando o estilo pede para não mostrar) */
+    const rot = (texto: string, px: number, py: number, c: string) => {
+      if (est.rotulo === false) return;
+      tag(ctx, texto, px, py, c);
+    };
     ctx.save();
     ctx.strokeStyle = cor;
     ctx.fillStyle = cor;
@@ -727,6 +751,12 @@ export class Drawings {
 
     const x = s.pts.map((p) => g.xOfTime(p.t));
     const y = s.pts.map((p) => g.yOfPrice(p.p));
+    // completa com null os pontos que a ferramenta ainda exige (pré-visualização)
+    const precisa = PONTOS[s.tool] ?? 2;
+    while (x.length < precisa) {
+      x.push(null);
+      y.push(0);
+    }
     if (x[0] === null) {
       ctx.restore();
       return;
@@ -886,6 +916,227 @@ export class Drawings {
         const risco = Math.abs(s.pts[0].p - s.pts[1].p);
         const ret = Math.abs(s.pts[2].p - s.pts[0].p);
         tag(ctx, `R:R ${risco ? (ret / risco).toFixed(2) : "—"}`, x[0] + 126, entrada, "#e2e8f0");
+        break;
+      }
+
+      /* --- ferramentas novas: paridade com o TradingView --- */
+
+      case "prange": {
+        // Faixa de preço: banda horizontal entre dois níveis, com rótulo de preço
+        if (x[1] === null) break;
+        const topo = Math.min(y[0], y[1]);
+        const base = Math.max(y[0], y[1]);
+        ctx.fillStyle = comAlfa(cor, est.preenchida ? 0.22 : 0.1);
+        ctx.fillRect(0, topo, g.plotW, base - topo);
+        linha(ctx, 0, topo, g.plotW, topo);
+        linha(ctx, 0, base, g.plotW, base);
+        rot(formatarPreco(g.priceOfY(topo)), g.plotW - 66, topo - 3, cor);
+        rot(formatarPreco(g.priceOfY(base)), g.plotW - 66, base + 11, cor);
+        break;
+      }
+
+      case "daterange": {
+        // Faixa de datas: banda vertical entre dois instantes
+        if (x[1] === null) break;
+        const esq = Math.min(x[0], x[1]);
+        const dir = Math.max(x[0], x[1]);
+        ctx.fillStyle = comAlfa(cor, est.preenchida ? 0.2 : 0.1);
+        ctx.fillRect(esq, 0, dir - esq, g.plotH);
+        linha(ctx, esq, 0, esq, g.plotH);
+        linha(ctx, dir, 0, dir, g.plotH);
+        const t0 = Math.min(s.pts[0].t, s.pts[1].t);
+        const t1 = Math.max(s.pts[0].t, s.pts[1].t);
+        rot(formatarData(t0), esq + 4, g.plotH - 8, cor);
+        rot(formatarData(t1), Math.max(esq + 4, dir - 66), g.plotH - 8, cor);
+        break;
+      }
+
+      case "rrlong":
+      case "rrshort": {
+        // Posição long/short: entrada, stop e alvo
+        if (x[1] === null || x[2] === null) break;
+        const entrada = y[0];
+        const stop = y[1];
+        const alvo = y[2];
+        const lx = x[0];
+        caixa(ctx, lx, Math.min(entrada, stop), lx + 110, Math.max(entrada, stop), "rgba(239,68,68,0.18)", "#ef4444");
+        caixa(ctx, lx, Math.min(entrada, alvo), lx + 110, Math.max(entrada, alvo), "rgba(16,185,129,0.18)", "#10b981");
+        const risco = Math.abs(s.pts[0].p - s.pts[1].p);
+        const retorno = Math.abs(s.pts[2].p - s.pts[0].p);
+        const rr = risco ? (retorno / risco).toFixed(2) : "—";
+        const pctRisco = ((risco / (s.pts[0].p || 1)) * 100).toFixed(2);
+        const pctRet = ((retorno / (s.pts[0].p || 1)) * 100).toFixed(2);
+        const lado = s.tool === "rrlong" ? "Long" : "Short";
+        rot(`${lado}  R:R ${rr}`, lx + 116, entrada, "#e2e8f0");
+        rot(`Stop ${formatarPreco(s.pts[1].p)} (${pctRisco}%)`, lx + 116, stop, "#ef4444");
+        rot(`Alvo ${formatarPreco(s.pts[2].p)} (${pctRet}%)`, lx + 116, alvo, "#10b981");
+        break;
+      }
+
+      case "regressao": {
+        // Tendência de regressão: mínimos quadrados sobre os pontos marcados
+        if (s.pts.length < 3) break;
+        const r = regressaoPreco(s.pts);
+        if (!r) break;
+        const ultimo = s.pts.length - 1;
+        if (x[ultimo] === null) break;
+        const t0 = s.pts[0].t;
+        const t1 = s.pts[ultimo].t;
+        const y0 = g.yOfPrice(precoNaRegressao(r, t0));
+        const y1 = g.yOfPrice(precoNaRegressao(r, t1));
+        // canal de ±1 desvio-padrão
+        ctx.setLineDash([4, 3]);
+        linha(ctx, x[0], g.yOfPrice(precoNaRegressao(r, t0) + r.desvio), x[ultimo], g.yOfPrice(precoNaRegressao(r, t1) + r.desvio));
+        linha(ctx, x[0], g.yOfPrice(precoNaRegressao(r, t0) - r.desvio), x[ultimo], g.yOfPrice(precoNaRegressao(r, t1) - r.desvio));
+        ctx.setLineDash([]);
+        linha(ctx, x[0], y0, x[ultimo], y1);
+        rot(`R² ${(r.r2 * 100).toFixed(0)}%`, x[ultimo] + 6, y1 - 3, cor);
+        break;
+      }
+
+      case "vprofile": {
+        // Perfil de volume de faixa fixa: faixa de preço dividida em faixas.
+        // As barras só aparecem quando há uma série real injetada — nunca há
+        // volume inventado.
+        if (x[1] === null) break;
+        const pMax = Math.max(s.pts[0].p, s.pts[1].p);
+        const pMin = Math.min(s.pts[0].p, s.pts[1].p);
+        const faixas = Math.max(2, Math.min(60, est.faixas ?? 12));
+        const amostras = this.amostrasDaFaixa(s.pts[0].t, s.pts[1].t);
+        const barras = distribuirVolume(amostras, pMin, pMax, faixas);
+        const maxVol = barras.reduce((m, b) => Math.max(m, b.volume), 0);
+        const yTopo = g.yOfPrice(pMax);
+        const yBase = g.yOfPrice(pMin);
+        const altura = (yBase - yTopo) / faixas;
+        // moldura e divisórias da faixa
+        linha(ctx, 0, yTopo, g.plotW, yTopo);
+        linha(ctx, 0, yBase, g.plotW, yBase);
+        for (let i = 1; i < faixas; i++) {
+          ctx.globalAlpha = 0.28;
+          linha(ctx, 0, yTopo + i * altura, g.plotW, yTopo + i * altura);
+          ctx.globalAlpha = 1;
+        }
+        if (!amostras.length) {
+          rot("Perfil de volume: sem série de dados", 8, (yTopo + yBase) / 2, cor);
+        } else {
+          const largura = Math.min(160, g.plotW * 0.28);
+          barras.forEach((b, k) => {
+            const yy = yTopo + k * altura;
+            if (b.volume <= 0) return;
+            const comp = maxVol > 0 ? (b.volume / maxVol) * largura : 0;
+            ctx.fillStyle = comAlfa(cor, 0.55);
+            ctx.fillRect(0, yy + 1, comp, Math.max(1, altura - 2));
+            rot(b.volume.toFixed(0), comp + 4, yy + altura / 2 + 3, cor);
+          });
+        }
+        rot(formatarPreco(pMax), g.plotW - 66, yTopo - 3, cor);
+        rot(formatarPreco(pMin), g.plotW - 66, yBase + 11, cor);
+        break;
+      }
+
+      case "gannfan": {
+        // Leque de Gann: raios a partir do pivô com inclinações 1x1..4x1
+        if (x[1] === null) break;
+        const raios = raiosGann(s.pts[0], s.pts[1]);
+        if (!raios.length) break;
+        const tFim = g.timeAtX(g.plotW);
+        const alvoX = s.pts[1].t >= s.pts[0].t ? g.plotW : 0;
+        for (const raio of raios) {
+          const pFim = s.pts[0].p + raio.inclinacao * (tFim - s.pts[0].t);
+          const yFim = g.yOfPrice(pFim);
+          linha(ctx, x[0], y[0], alvoX, yFim);
+          rot(raio.rotulo, alvoX - 26, yFim - 3, cor);
+        }
+        break;
+      }
+
+      case "fibchan": {
+        // Canal de Fibonacci: linha de base + paralela, com níveis entre elas
+        if (x[1] === null || x[2] === null) break;
+        const niveis = niveisFibCanal({ x: x[0], y: y[0] }, { x: x[1], y: y[1] }, { x: x[2], y: y[2] }, FIB);
+        for (const nv of niveis) {
+          ctx.globalAlpha = nv.nivel === 0.5 ? 1 : 0.75;
+          linha(ctx, nv.ax, nv.ay, nv.bx, nv.by);
+          rot(`${(nv.nivel * 100).toFixed(1)}%`, Math.max(nv.ax, nv.bx) + 6, nv.ay - 3, cor);
+        }
+        ctx.globalAlpha = 1;
+        break;
+      }
+
+      case "fibtime": {
+        // Zona de tempo de Fibonacci: linhas verticais em frações do intervalo
+        if (x[1] === null) break;
+        const t0 = Math.min(s.pts[0].t, s.pts[1].t);
+        const t1 = Math.max(s.pts[0].t, s.pts[1].t);
+        for (const lv of FIB) {
+          const t = t0 + (t1 - t0) * lv;
+          const xv = g.xOfTime(t);
+          if (xv === null) continue;
+          ctx.globalAlpha = lv === 0 || lv === 1 ? 0.9 : 0.6;
+          linha(ctx, xv, 0, xv, g.plotH);
+          ctx.globalAlpha = 1;
+          rot(`${(lv * 100).toFixed(1)}%  ${formatarData(t)}`, xv + 4, 12, cor);
+        }
+        break;
+      }
+
+      case "rotrect": {
+        // Retângulo rotacionado: centro + dois cantos
+        if (x[1] === null || x[2] === null) break;
+        const cantos = retanguloRotacionado({ x: x[0], y: y[0] }, { x: x[1], y: y[1] }, { x: x[2], y: y[2] });
+        ctx.beginPath();
+        cantos.forEach((c, i) => (i ? ctx.lineTo(c.x, c.y) : ctx.moveTo(c.x, c.y)));
+        ctx.closePath();
+        if (est.preenchida) {
+          ctx.fillStyle = comAlfa(cor, 0.14);
+          ctx.fill();
+        }
+        ctx.stroke();
+        break;
+      }
+
+      case "bezier": {
+        // Curva de Bézier quadrática: início, controle e fim
+        if (x[1] === null || x[2] === null) break;
+        const curva = bezierQuadratica({ x: x[0], y: y[0] }, { x: x[1], y: y[1] }, { x: x[2], y: y[2] }, 48);
+        ctx.beginPath();
+        curva.forEach((c, i) => (i ? ctx.lineTo(c.x, c.y) : ctx.moveTo(c.x, c.y)));
+        ctx.stroke();
+        break;
+      }
+
+      case "elliott": {
+        // Onda de Elliott de impulso: 5 pontos numerados
+        if (x[1] === null || x[2] === null || x[3] === null || x[4] === null) break;
+        ctx.beginPath();
+        for (let i = 0; i < 5; i++) {
+          const xi = x[i] as number;
+          const yi = y[i];
+          if (i === 0) ctx.moveTo(xi, yi);
+          else ctx.lineTo(xi, yi);
+        }
+        ctx.stroke();
+        for (let i = 0; i < 5; i++) {
+          rot(String(i + 1), (x[i] as number) + 5, y[i] - 4, cor);
+        }
+        break;
+      }
+
+      case "ellcorr": {
+        // Onda de Elliott corretiva: 3 pontos (A, B, C)
+        if (x[1] === null || x[2] === null) break;
+        ctx.beginPath();
+        for (let i = 0; i < 3; i++) {
+          const xi = x[i] as number;
+          const yi = y[i];
+          if (i === 0) ctx.moveTo(xi, yi);
+          else ctx.lineTo(xi, yi);
+        }
+        ctx.stroke();
+        const letras = ["A", "B", "C"];
+        for (let i = 0; i < 3; i++) {
+          rot(letras[i], (x[i] as number) + 5, y[i] - 4, cor);
+        }
         break;
       }
 

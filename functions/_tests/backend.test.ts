@@ -36,14 +36,14 @@ test("as migrações são versionadas, únicas e crescentes", () => {
 });
 
 test("o executor de migrações registra cada versão aplicada uma única vez", async () => {
-  const chamadas = [];
+  const chamadas: { sql: string; args: unknown[] }[] = [];
   const db = {
-    batch(statements) {
+    batch(statements: { run(): Promise<unknown> }[]) {
       return Promise.all(statements.map((s) => s.run()));
     },
-    prepare(sql) {
+    prepare(sql: string) {
       return {
-        bind(...args) {
+        bind(...args: unknown[]) {
           chamadas.push({ sql, args });
           return this;
         },
@@ -60,7 +60,7 @@ test("o executor de migrações registra cada versão aplicada uma única vez", 
     },
   };
 
-  await migracoes.aplicarMigracoes(db);
+  await migracoes.aplicarMigracoes(db as unknown as Parameters<typeof migracoes.aplicarMigracoes>[0]);
   const aplicadas = chamadas.filter((c) => c.sql.includes("INSERT OR IGNORE INTO _migracoes"));
   assert.ok(aplicadas.length >= migracoes.MIGRACOES.length);
   assert.ok(aplicadas.every((c) => typeof c.args[0] === "number"));

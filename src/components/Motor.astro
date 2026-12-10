@@ -152,6 +152,37 @@
         <label>EMA 1 <input type="number" id="cfg-ema1" value="20" min="2" max="400"></label>
         <label>EMA 2 <input type="number" id="cfg-ema2" value="50" min="3" max="400"></label>
         <label>RSI período <input type="number" id="cfg-rsi" value="14" min="2" max="100"></label>
+        <label>Painel do oscilador
+          <select id="cfg-painel">
+            <option value="rsi">RSI</option>
+            <option value="macd">MACD</option>
+            <option value="stoch">Estocástico</option>
+            <option value="atr">ATR</option>
+            <option value="adx">ADX</option>
+            <option value="cci">CCI</option>
+            <option value="mfi">MFI</option>
+            <option value="roc">ROC</option>
+            <option value="williams">Williams %R</option>
+            <option value="trix">TRIX</option>
+            <option value="ao">Awesome Oscillator</option>
+            <option value="ultimate">Ultimate Oscillator</option>
+          </select>
+        </label>
+        <div class="tfs-grade" style="grid-column: 1 / -1">
+          <label><input type="checkbox" data-ov="bollinger"> Bandas de Bollinger</label>
+          <label><input type="checkbox" data-ov="vwap"> VWAP</label>
+          <label><input type="checkbox" data-ov="supertrend"> Supertrend</label>
+          <label><input type="checkbox" data-ov="donchian"> Donchian</label>
+          <label><input type="checkbox" data-ov="keltner"> Keltner</label>
+          <label><input type="checkbox" data-ov="envelopes"> Envelopes</label>
+          <label><input type="checkbox" data-ov="ichimoku"> Ichimoku</label>
+          <label><input type="checkbox" data-ov="sar"> Parabolic SAR</label>
+          <label><input type="checkbox" data-ov="hma"> HMA 16</label>
+          <label><input type="checkbox" data-ov="dema"> DEMA 20</label>
+          <label><input type="checkbox" data-ov="tema"> TEMA 20</label>
+          <label><input type="checkbox" data-ov="vwma"> VWMA 20</label>
+          <label><input type="checkbox" data-ov="regressao"> Regressão 14</label>
+        </div>
       </div>
 
       <div class="cfg-body" data-pane="backtest" hidden>

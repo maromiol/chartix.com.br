@@ -36,7 +36,7 @@ test("o cruzamento de médias sinaliza compra quando a rápida cruza a lenta par
 
 test("o cruzamento de médias sinaliza venda quando a rápida cruza a lenta para baixo", () => {
   const estrategia = cruzamentoMedias({ rapida: 2, lenta: 3 });
-  const serie = velas([13, 12, 11, 10, 9, 8, 7, 6]);
+  const serie = velas([10, 12, 14, 15, 14, 12, 10, 8]);
   const sinais: (string | null)[] = [];
   for (let i = 0; i < serie.length; i++) {
     sinais.push(estrategia.sinal({ indice: i, velas: serie.slice(0, i + 1) }));

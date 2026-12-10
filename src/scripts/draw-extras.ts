@@ -332,7 +332,7 @@ export const FERRAMENTAS_NOVAS: ItemFerramenta[] = [
   { id: "daterange", rotulo: "Faixa de datas", pontos: 2, grupo: "Previsão e medição" },
   { id: "rrlong", rotulo: "Posição long (risco/retorno)", pontos: 3, grupo: "Previsão e medição" },
   { id: "rrshort", rotulo: "Posição short (risco/retorno)", pontos: 3, grupo: "Previsão e medição" },
-  { id: "regressao", rotulo: "Tendência de regressão", pontos: 2, grupo: "Previsão e medição" },
+  { id: "regressao", rotulo: "Tendência de regressão", pontos: 3, grupo: "Previsão e medição" },
   { id: "vprofile", rotulo: "Perfil de volume (faixa fixa)", pontos: 2, grupo: "Previsão e medição" },
   { id: "gannfan", rotulo: "Leque de Gann", pontos: 2, grupo: "Gann e Fibonacci" },
   { id: "fibchan", rotulo: "Canal de Fibonacci", pontos: 3, grupo: "Gann e Fibonacci" },
@@ -367,6 +367,40 @@ export const CATALOGO_FERRAMENTAS: ItemFerramenta[] = [
   { id: "eraser", rotulo: "Borracha", pontos: 1, grupo: "Borracha e modos" },
   ...FERRAMENTAS_NOVAS,
 ];
+
+/** grupo de ferramentas da barra (mesma divisão do TradingView) */
+export interface GrupoFerramentas {
+  nome: string;
+  itens: { id: string; rotulo: string }[];
+}
+
+const ORDEM_GRUPOS = [
+  "Cursores",
+  "Linhas e canais",
+  "Gann e Fibonacci",
+  "Padrões",
+  "Previsão e medição",
+  "Formas geométricas",
+  "Anotação",
+  "Borracha e modos",
+];
+
+/**
+ * Barra de ferramentas montada a partir do catálogo: é o contrato que o
+ * terminal (motor.ts) consome para listar as ferramentas em PT-BR.
+ */
+export function gruposFerramentas(): GrupoFerramentas[] {
+  const nomes = new Set(CATALOGO_FERRAMENTAS.map((f) => f.grupo));
+  const grupos: GrupoFerramentas[] = [];
+  for (const nome of ORDEM_GRUPOS) {
+    if (!nomes.has(nome)) continue;
+    grupos.push({
+      nome,
+      itens: CATALOGO_FERRAMENTAS.filter((f) => f.grupo === nome).map((f) => ({ id: f.id, rotulo: f.rotulo })),
+    });
+  }
+  return grupos;
+}
 
 /** conjunto com os ids das ferramentas novas (usado no teste de acerto e na validação) */
 export const IDS_FERRAMENTAS_NOVAS = new Set(FERRAMENTAS_NOVAS.map((f) => f.id));

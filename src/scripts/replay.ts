@@ -105,7 +105,7 @@ export function criarReplay(opcoes: OpcoesReplay): Replay {
       return velas[indice]?.time ?? 0;
     },
     iniciar(novo?: number) {
-      parar();
+      replay.parar();
       indice = limitar(novo ?? indice, total);
       avisar();
     },

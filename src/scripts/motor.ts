@@ -441,6 +441,7 @@ function coletarConfig(): Record<string, string | number | boolean> {
   return {
     tfs: lerTfsDaTela().join(","),
     tipo: v("cfg-tipo"), painel: v("cfg-painel"), escala: v("cfg-escala"),
+    overlays: Array.from(document.querySelectorAll<HTMLInputElement>("[data-ov]")).filter((x) => x.checked).map((x) => x.dataset.ov!).join(","),
     barras: Number(v("cfg-barras") || 0), direita: Number(v("cfg-direita") || 0),
     largvela: Number(v("cfg-largvela") || 0.62), autoescala: c("cfg-autoescala"),
     up: v("cfg-up"), down: v("cfg-down"), colorPrev: c("cfg-colorprev"),
@@ -506,7 +507,10 @@ function aplicarNoMotor() {
   engine.drawings.manterAtiva = Boolean(c.keep);
   engine.setEmaPeriodos([Number(c.ema1 ?? 20), Number(c.ema2 ?? 50)]);
   engine.setRsiPeriodo(Number(c.rsi ?? 14));
-  engine.setSubIndicador((String(c.painel || "rsi") as "rsi" | "macd" | "stoch" | "atr"));
+  engine.setSubIndicador(
+    String(c.painel || "rsi") as "rsi" | "macd" | "stoch" | "atr" | "adx" | "cci" | "mfi" | "roc" | "williams" | "trix" | "ao" | "ultimate",
+  );
+  engine.setOverlays(String(c.overlays || "").split(",").filter(Boolean));
   engine.setEscala((String(c.escala || "linear") as "linear" | "log" | "percent"));
   engine.setLarguraVela(Number(c.largvela ?? 0.62));
   engine.setBarras(Number(c.barras ?? 0));
@@ -543,6 +547,10 @@ function aplicarConfig() {
   ];
   for (const [id, chave] of pares) set(id, cfg[chave]);
   const tfsSalvos = typeof cfg.tfs === "string" && cfg.tfs ? cfg.tfs.split(",") : TFS_PADRAO;
+  const ovSalvos = typeof cfg.overlays === "string" ? cfg.overlays.split(",").filter(Boolean) : [];
+  document.querySelectorAll<HTMLInputElement>("[data-ov]").forEach((x) => {
+    x.checked = ovSalvos.includes(x.dataset.ov as string);
+  });
   pintarTfsNaTela(tfsSalvos);
   const campoTf = document.getElementById("cfg-tforder") as HTMLInputElement | null;
   if (campoTf) campoTf.value = tfsSalvos.join(",");
