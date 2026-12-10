@@ -45,3 +45,29 @@ Formato: data · tipo · descrição · evidência. Só entra o que foi executad
 - **fix** chave CSS órfã em `global.css` eliminada.
 - **fix** fonte e status “ao vivo” não se sobrescrevem mais.
 - **fix** Chrome 136+ exige `--user-data-dir` próprio para depuração remota.
+
+## 10/12/2026 — Onda de agentes: catálogo de indicadores e ferramentas + integração
+
+### Adicionado
+- **Motor de indicadores** ampliado: `src/scripts/indicadores-set2.ts` (supertrend, ichimoku, keltner, donchian, stochastic RSI, MFI, CCI, ROC, momentum, TRIX, AO, DEMA/TEMA/HMA, correlação, regressão) e `src/scripts/indicadores-extras.ts` (40 funções: VWMA, HMA, DEMA/TEMA, envelopes, %B, Ichimoku, Aroon, Parabolic SAR, CCI, Williams %R, ROC, Momentum, Stochastic RSI, DPO, TRIX, Ultimate, AO, Fisher, MFI, CMF, A/D, VWAP ancorado, pivôs clássico/Fibonacci/Camarilla/Woodie/DeMark, ZigZag, Kalman, Pearson, Z-Score).
+- **Ferramentas de desenho**: 13 novas do TradingView (faixa de preço, faixa de datas, R:R long/short, regressão com canal e R², perfil de volume, leque de Gann, canal de Fib, zona de tempo de Fib, retângulo rotacionado, Bézier, Elliott impulso/correção) + borracha.
+- **Order flow**: `src/scripts/orderflow.ts` — perfil de volume, fixed range, delta, CVD, footprint por faixa com trades, imbalance e heatmap, com aviso explícito do que exige trades individuais.
+- **Gestão de risco**: `src/scripts/gestao-risco.ts` — tamanho de posição (inteiro ou fracionário), stop/alvo, trailing, R múltiplo, expectancy, payoff, Sharpe, Sortino, recovery factor, drawdown máximo/médio, exposição, duração média, curva de capital, deslocamento temporal.
+- **Screener**: `src/scripts/screener.ts` — filtros (mercado, preço, volume, variação, RSI, MACD, ADX, SMA/EMA com cruzamento, Bollinger, ATR, liquidez), combinação E/OU, ordenação e execução com limite de requisições e paralelismo máximo 4.
+- **Qualidade de dados**: `src/scripts/qualidade-dados.ts` — validação de candle, duplicatas, desordem, lacunas, normalização e rótulo de tempo (tempo real / atrasado / histórico / indisponível).
+- **Backtest** em módulo próprio (`backtest.ts` + `estrategias.ts` + `replay.ts`) sem look-ahead por construção, com custos, comissão, stop, alvo, trailing, expiração e métricas completas.
+- **Backend**: migrações versionadas (1–4), tabelas `alertas_chaves` e `alertas_disparos`, `Idempotency-Key` no POST de alertas, `GET /api/alerts/history`, validação centralizada e erros internos do D1 não expostos.
+- **Documentação**: `docs/` com 39 documentos (arquitetura, banco, API, escalabilidade, ADRs, decisões técnicas, riscos, auditoria, testes).
+
+### Alterado
+- Barra de ferramentas passou a usar o catálogo único: **33 ferramentas em 8 grupos** (antes 19 num select).
+- Backtest usa o módulo novo: exibiu **Sharpe, Sortino, expectancy, payoff** e passou a aceitar **stop loss %** e **take profit %**.
+- Painel **Risco** novo (tamanho de posição, risco em US$, R:R, ganho potencial).
+- Perfil de volume recebe a série real (provedor injetado pelo engine).
+- Docs: `STATUS_GERAL.md` com as medições desta integração.
+
+### Corrigido
+- `rsiNiveis` usava estado de Wilder truncado: a projeção de preço errava até 12 pontos. Agora o roundtrip fecha **exatamente** em RSI 30 e 70.
+- `undo()` não alimentava a pilha de refazer — o "refazer" estava morto.
+- `id="cfg-painel"` duplicado (abas Gráfico e Indicadores): o segundo seletor era inerte. Removido o duplicado.
+- Erros de tipagem nos mocks de `functions/_tests/` e na interface `D1.batch` (build de verificação).
