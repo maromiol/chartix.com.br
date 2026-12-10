@@ -56,7 +56,7 @@ async function buscarFonte(): Promise<{ texto?: string; status: number }> {
   return { status: 502 };
 }
 
-export const onRequest = async (): Promise<Response> => {
+export const onRequest = async (request: Request): Promise<Response> => {
   const json = (dados: unknown, status = 200, headers: Record<string, string> = {}) =>
     new Response(JSON.stringify(dados), {
       status,
@@ -67,6 +67,11 @@ export const onRequest = async (): Promise<Response> => {
       status,
       headers: { "content-type": "application/json; charset=utf-8", ...headers },
     });
+
+  // sonda de diagnóstico: responde sem tocar a rede (isola rota x origem)
+  if (new URL(request.url).searchParams.get("probe") === "1") {
+    return json({ ok: true, sonda: true, versao: "3" });
+  }
 
   const agora = Date.now();
 
