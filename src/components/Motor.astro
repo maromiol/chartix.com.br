@@ -31,6 +31,8 @@
         <button class="m-btn" id="m-screener">Screener</button>
         <button class="m-btn" id="m-risco">Risco</button>
         <button class="m-btn" id="m-calendario">Calendário</button>
+        <button class="m-btn" id="m-objetos">Objetos</button>
+        <button class="m-btn" id="m-paper">Paper</button>
         <button class="m-btn" id="m-layoutbtn" aria-pressed="false">Layout ▦</button>
         <button class="m-btn" id="m-alertas">🔔 Alertas</button>
         <button class="m-btn" id="m-layouts">Layouts</button>
@@ -96,6 +98,29 @@
         <span id="cal-status" class="motor-status"></span>
       </div>
       <div id="cal-corpo" class="cal-lista"></div>
+    </div>
+
+    <div class="motor-objetos" id="m-objetos-panel" hidden>
+      <div class="al-row">
+        <input type="text" id="ob-filtro" class="m-input" placeholder="filtrar objetos" aria-label="Filtrar objetos">
+        <span id="ob-status" class="motor-status"></span>
+      </div>
+      <div id="ob-arvore" class="ob-arvore"></div>
+    </div>
+
+    <div class="motor-paper" id="m-paper-panel" hidden>
+      <div class="al-row">
+        <label>Direção
+          <select id="pp-direcao"><option value="long">Compra</option><option value="short">Venda</option></select>
+        </label>
+        <label>Qtd <input type="number" id="pp-qtd" value="0.1" step="any"></label>
+        <label>Preço <input type="number" id="pp-preco" step="any"></label>
+        <label>Stop <input type="number" id="pp-stop" step="any"></label>
+        <label>Alvo <input type="number" id="pp-alvo" step="any"></label>
+        <button class="m-btn" id="pp-abrir">Abrir (simulação)</button>
+        <span id="pp-status" class="motor-status"></span>
+      </div>
+      <div id="pp-corpo" class="fl-grade"></div>
     </div>
 
     <div class="motor-watch" id="m-watch-panel" hidden>
@@ -575,6 +600,13 @@
   .w-lista .up { color: #10b981; }
   .w-lista .down { color: #ef4444; }
   .w-lista button { background: none; border: 0; color: #94a3b8; cursor: pointer; font-family: var(--mono); }
+
+  .motor-objetos, .motor-paper { padding: 10px 12px; border-top: 1px solid var(--border); background: rgba(18,22,33,.9); font-family: var(--mono); font-size: .74rem; color: var(--text-dim); }
+  .ob-arvore { max-height: 220px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+  .ob-grupo > b { color: #94a3b8; font-weight: 600; }
+  .ob-item { display: grid; grid-template-columns: 1fr auto auto auto; gap: 6px; align-items: center; padding: 2px 4px; border-bottom: 1px solid rgba(43,51,75,.3); cursor: pointer; }
+  .ob-item:hover { background: rgba(41,98,255,.1); }
+  .ob-item button { background: none; border: 0; color: #94a3b8; cursor: pointer; font-family: var(--mono); }
 
   .motor-calendario { padding: 10px 12px; border-top: 1px solid var(--border); background: rgba(18,22,33,.9); font-family: var(--mono); font-size: .74rem; color: var(--text-dim); }
   .cal-lista { display: flex; flex-direction: column; gap: 6px; max-height: 220px; overflow-y: auto; }

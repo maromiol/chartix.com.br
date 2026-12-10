@@ -1543,6 +1543,7 @@ import { executarScreener } from "./screener";
 import { sharpe, sortino, expectancy, payoff, recoveryFactor, exposicaoAoMercado, duracaoMedia, curvaDeCapital, drawdownMaximo, tamanhoPosicao } from "./gestao-risco";
 import { fonteDeEventos, ordenarEventos, agruparPorDia, diferencaParaEvento } from "./calendario.ts";
 import { avaliarAlertas } from "./alertas-indicador.ts";
+import { arvoreDeObjetos } from "./objetos.ts";
 import { rsi, macd } from "./indicadores.ts";
 
 function seloQualidade() {
@@ -1887,6 +1888,176 @@ function ligarAlertasIndicador() {
 }
 
 
+
+/* ---------------- árvore de objetos e janela de dados ---------------- */
+function renderArvoreObjetos() {
+  const caixa = document.getElementById("ob-arvore");
+  if (!caixa || !engine) return;
+  const filtro = ((document.getElementById("ob-filtro") as HTMLInputElement | null)?.value || "").toLowerCase();
+  const formas = engine.drawings.shapes.map((sh) => ({
+    id: sh.id,
+    tool: sh.tool,
+    pts: sh.pts.map((p) => ({ t: p.t, p: p.p })),
+    locked: sh.locked === true,
+    hidden: sh.hidden === true,
+  }));
+  const grupos = arvoreDeObjetos(formas as never);
+  const filtrados = filtro
+    ? grupos
+        .map((g) => ({ ...g, itens: g.itens.filter((i) => i.rotulo.toLowerCase().includes(filtro) || i.tool.includes(filtro)) }))
+        .filter((g) => g.itens.length)
+    : grupos;
+
+  if (!filtrados.length) {
+    caixa.innerHTML = `<div>${formas.length ? "nenhum objeto com esse filtro" : "nenhum desenho no gráfico"}</div>`;
+    return;
+  }
+  caixa.innerHTML = filtrados
+    .map(
+      (g) =>
+        `<div class="ob-grupo"><b>${g.grupo}</b> · ${g.escopo}</div>` +
+        g.itens
+          .map(
+            (it) =>
+              `<div class="ob-item" data-id="${it.id}">` +
+              `<span>${it.rotulo}${it.bloqueado ? " 🔒" : ""}${it.visivel ? "" : " (oculto)"}</span>` +
+              `<button data-acao="lock" title="bloquear">🔒</button>` +
+              `<button data-acao="hide" title="ocultar">👁</button>` +
+              `<button data-acao="del" title="excluir">🗑</button></div>`,
+          )
+          .join(""),
+    )
+    .join("");
+
+  caixa.querySelectorAll<HTMLElement>(".ob-item").forEach((item) => {
+    const id = Number(item.dataset.id);
+    item.addEventListener("click", async (ev) => {
+      const alvo = ev.target as HTMLElement;
+      const acao = alvo.dataset.acao;
+      const motor = engine;
+      if (!motor) return;
+      const forma = motor.drawings.shapes.find((x) => x.id === id);
+      if (!forma) return;
+      if (acao === "lock") forma.locked = !forma.locked;
+      else if (acao === "hide") forma.hidden = !forma.hidden;
+      else if (acao === "del") motor.drawings.shapes = motor.drawings.shapes.filter((x) => x.id !== id);
+      else motor.drawings.selected = id;
+      motor.redesenhar();
+      motor.drawings.onChange?.();
+      renderArvoreObjetos();
+    });
+  });
+}
+
+/* ---------------- paper trading (simulação) ---------------- */
+type RespostaPaper = {
+  ok?: boolean;
+  erro?: string;
+  simulacao?: boolean;
+  conta?: { capitalInicial: number; capitalLivre: number; patrimonio: number; pnlRealizado: number; pnlNaoRealizado: number };
+  posicoes?: { id: string; simbolo: string; direcao: string; quantidade: number; precoEntrada: number; stop?: number | null; alvo?: number | null; pnl?: number; r?: number }[];
+  performance?: { totalOperacoes?: number; taxaAcerto?: number; retornoTotal?: number };
+  validacao?: { ok?: boolean; erros?: string[] };
+};
+
+async function carregarPaper() {
+  const corpo = document.getElementById("pp-corpo");
+  if (!corpo) return;
+  try {
+    const r = await fetch("/api/paper");
+    if (!r.ok) {
+      corpo.innerHTML = `<div>endpoint de simulação indisponível (${r.status})</div>`;
+      return;
+    }
+    const d = (await r.json()) as RespostaPaper;
+    const conta = d.conta;
+    const pos = d.posicoes || [];
+    const perf = d.performance || {};
+    corpo.innerHTML = `
+      <div><b>${conta ? conta.patrimonio.toFixed(2) : "—"}</b>patrimônio (simulação)</div>
+      <div><b>${conta ? conta.capitalLivre.toFixed(2) : "—"}</b>capital livre</div>
+      <div><b>${conta ? conta.pnlRealizado.toFixed(2) : "—"}</b>P&L realizado</div>
+      <div><b>${conta ? conta.pnlNaoRealizado.toFixed(2) : "—"}</b>P&L não realizado</div>
+      <div><b>${perf.totalOperacoes ?? 0}</b>operações</div>
+      <div><b>${(perf.taxaAcerto ?? 0).toFixed(1)}%</b>acertos</div>
+      ${pos
+        .map(
+          (p) =>
+            `<div><b>${p.simbolo}</b> ${p.direcao} ${p.quantidade} @ ${p.precoEntrada.toFixed(2)} · P&L ${(p.pnl ?? 0).toFixed(2)} · R ${(p.r ?? 0).toFixed(2)} ` +
+            `<button data-fechar="${p.id}" title="fechar">fechar</button></div>`,
+        )
+        .join("")}`;
+    corpo.querySelectorAll<HTMLButtonElement>("button[data-fechar]").forEach((bt) => {
+      bt.addEventListener("click", async () => {
+        const preco = candles.length ? candles[candles.length - 1].close : 0;
+        await fetch("/api/paper", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ tipo: "fechar", id: bt.dataset.fechar, preco }),
+        }).catch(() => {});
+        void carregarPaper();
+      });
+    });
+  } catch {
+    corpo.innerHTML = "<div>sem conexão com a simulação</div>";
+  }
+}
+
+async function abrirPaper() {
+  const st = document.getElementById("pp-status");
+  const direcao = (document.getElementById("pp-direcao") as HTMLSelectElement | null)?.value || "long";
+  const quantidade = Number((document.getElementById("pp-qtd") as HTMLInputElement | null)?.value || 0);
+  const preco = Number((document.getElementById("pp-preco") as HTMLInputElement | null)?.value || 0);
+  const stop = Number((document.getElementById("pp-stop") as HTMLInputElement | null)?.value || 0);
+  const alvo = Number((document.getElementById("pp-alvo") as HTMLInputElement | null)?.value || 0);
+  if (!quantidade || !preco) {
+    if (st) st.textContent = "informe quantidade e preço";
+    return;
+  }
+  try {
+    const r = await fetch("/api/paper", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        tipo: "abrir",
+        simbolo: symbol,
+        direcao,
+        quantidade,
+        preco,
+        ...(stop > 0 ? { stop } : {}),
+        ...(alvo > 0 ? { alvo } : {}),
+      }),
+    });
+    const d = (await r.json()) as RespostaPaper;
+    if (st) st.textContent = d.ok ? "posição de simulação aberta" : d.erro || "falhou";
+    void carregarPaper();
+  } catch {
+    if (st) st.textContent = "sem conexão";
+  }
+}
+
+function ligarObjetosEPaper() {
+  document.getElementById("m-objetos")?.addEventListener("click", () => {
+    const p = document.getElementById("m-objetos-panel");
+    if (!p) return;
+    p.hidden = !p.hidden;
+    if (!p.hidden) renderArvoreObjetos();
+  });
+  document.getElementById("ob-filtro")?.addEventListener("input", renderArvoreObjetos);
+  document.getElementById("m-paper")?.addEventListener("click", () => {
+    const p = document.getElementById("m-paper-panel");
+    if (!p) return;
+    p.hidden = !p.hidden;
+    if (!p.hidden) {
+      const preco = document.getElementById("pp-preco") as HTMLInputElement | null;
+      if (preco && !preco.value && candles.length) preco.value = String(candles[candles.length - 1].close);
+      void carregarPaper();
+    }
+  });
+  document.getElementById("pp-abrir")?.addEventListener("click", () => void abrirPaper());
+}
+
+
 if (canvas) {
   engine = new ChartEngine(canvas, { volume: true });
   engine.drawings.onToolChange = (t) => {
@@ -1931,6 +2102,7 @@ if (canvas) {
   ligarPainelRisco();
   ligarCalendario();
   ligarAlertasIndicador();
+  ligarObjetosEPaper();
   ligarSync();
   renderTfBar();
   ligarLateral();
