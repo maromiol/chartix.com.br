@@ -65,3 +65,30 @@
 - **Painéis de oscilador**: 12 opções (RSI, MACD, Estocástico, ATR, ADX, CCI, MFI, ROC, Williams %R, TRIX, AO, Ultimate) — ADX verificado com alteração de canvas.
 - **Correção de defeito**: havia dois elementos com `id="cfg-painel"` (abas Gráfico e Indicadores); o segundo era inerte. O duplicado foi removido e ficou apenas o seletor completo da aba Indicadores.
 - **Perfil de volume** passou a receber a série real (provedor injetado pelo engine), antes exibia "sem série de dados".
+
+### Verificação independente das métricas de risco
+
+O verificador JEV classificou a matemática de `gestao-risco.ts` como **REVISAR** (hipótese sem
+medição independente). Conferi por fora, com uma implementação separada em Python (não usa o módulo):
+
+| Métrica | Independente (Python) | Módulo TS | Resultado |
+|---|---:|---:|---|
+| Sharpe (8 retornos) | 0,299572 | 0,299572 | igual |
+| Sortino (8 retornos) | 0,617213 | 0,617213 | igual (desvio downside canônico, relativo a zero) |
+| Drawdown máximo (equity 100→130) | −0,333333 | −0,333333 | igual |
+| Expectancy (2R, −1R, +1R, −1R) | 0,25 | 0,25 | igual |
+| Payoff (mesma amostra) | 1,5 | 1,5 | igual |
+
+Ressalva: a conferência cobre esta amostra e os casos de referência dos testes; não é prova de
+adequância universal fora deles.
+
+### QA de runtime medido (navegador real, /chart)
+
+| Medição | Resultado |
+|---|---|
+| Erros de console (console.error, window.onerror, unhandledrejection) em 9 s com WebSocket ativo | **0** |
+| Quadros por segundo do navegador durante a execução | **61 FPS** |
+| Candles no motor | **500** |
+| Heap JS usado | **2 MB** |
+
+O motor redesenha a vela em formação a cada tick do `kline_1h` sem travar a interface.
