@@ -313,10 +313,11 @@ function rodarBacktest() {
 
   let dentro = false;
   let entrada = 0;
+  let indiceEntrada = 0;
   let capital = capitalInicial;
   let pico = capital;
   let maxDD = 0;
-  const trades: { entrada: number; saida: number; ret: number }[] = [];
+  const trades: { entrada: number; saida: number; ret: number; inicio: number; fim: number }[] = [];
 
   for (let i = 1; i < candles.length; i++) {
     const ar = eR[i], al = eL[i], br = eR[i - 1], bl = eL[i - 1];
@@ -324,11 +325,12 @@ function rodarBacktest() {
 
     if (!dentro && br <= bl && ar > al) {
       dentro = true;
+      indiceEntrada = i;
       entrada = closes[i] * (1 + custo);
     } else if (dentro && br >= bl && ar < al) {
       const saida = closes[i] * (1 - custo);
       const ret = saida / entrada - 1;
-      trades.push({ entrada, saida, ret });
+      trades.push({ entrada, saida, ret, inicio: indiceEntrada, fim: i });
       capital *= 1 + ret;
       pico = Math.max(pico, capital);
       maxDD = Math.min(maxDD, capital / pico - 1);
@@ -343,6 +345,46 @@ function rodarBacktest() {
   const pf = somaPerda ? somaGanho / somaPerda : somaGanho > 0 ? Infinity : 0;
   const wr = trades.length ? (ganhos.length / trades.length) * 100 : 0;
   const moeda = (v: number) => v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const pct = (v: number | null) => (v === null || !Number.isFinite(v) ? "—" : `${v.toFixed(2)}`);
+
+  // unidade de risco: 1% do preço de entrada (a estratégia de cruzamento EMA não define stop,
+  // então o R usa uma unidade sintética de 1% — declarado no rodapé do painel)
+  const RISCO_PADRAO = 0.01;
+  const operacoes = trades.map((t, idx) => {
+    // esta estratégia (cruzamento de EMA) é somente comprada
+    const direcao = "long" as const;
+    const riscoPorUnidade = Math.abs(t.entrada) * RISCO_PADRAO;
+    const bruto = t.saida - t.entrada;
+    return {
+      entrada: t.entrada,
+      saida: t.saida,
+      direcao,
+      resultadoR: riscoPorUnidade > 0 ? bruto / riscoPorUnidade : 0,
+      duracaoBarras: Math.max(1, t.fim - t.inicio),
+      inicioPeriodo: t.inicio,
+      fimPeriodo: t.fim + 1,
+      riscoPorUnidade,
+      riscoPercentualPorR: 1,
+    };
+  });
+  const retornos = operacoes.map((o) => o.resultadoR);
+  const curva = curvaDeCapital(operacoes, capitalInicial);
+  const equity = curva.map((p) => p.equity);
+  const dd = drawdownMaximo(equity);
+  const periodosPorAno = ({ "1m": 525600, "3m": 175200, "5m": 105120, "15m": 35040, "30m": 17520, "1h": 8760, "2h": 4380, "4h": 2190, "6h": 1460, "8h": 1095, "12h": 730, "1d": 365, "3d": 121, "1w": 52, "1M": 12 } as Record<string, number>)[tf] ?? 365;
+  const exp = expectancy(retornos);
+  const pay = payoff(retornos);
+  const duracaoMediaBarras = duracaoMedia(operacoes) || 1;
+  const operacoesPorAno = Math.max(1, Math.round(periodosPorAno / duracaoMediaBarras));
+  const sharpeRatio = sharpe(retornos, 0, operacoesPorAno);
+  const sortinoRatio = sortino(retornos, 0, operacoesPorAno);
+  const rec = recoveryFactor(capitalInicial > 0 ? (capital - capitalInicial) / capitalInicial : 0, dd);
+  const exposicao = exposicaoAoMercado(operacoes, Math.max(1, candles.length));
+  const duracao = duracaoMedia(operacoes);
+
+  (window as unknown as { __bt: unknown }).__bt = {
+    trades, operacoes, retornos, pay, exp, sharpeRatio, sortinoRatio, rec, dd, pf, wr, capital, capitalInicial, duracao, operacoesPorAno,
+  };
 
   box.innerHTML = `
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px">
@@ -350,10 +392,18 @@ function rodarBacktest() {
       <div><b>${wr.toFixed(1)}%</b><br>acertos</div>
       <div><b>${moeda(capital)}</b><br>capital final</div>
       <div><b>${(((capital / capitalInicial) - 1) * 100).toFixed(2)}%</b><br>retorno</div>
-      <div><b>${(maxDD * 100).toFixed(2)}%</b><br>drawdown máx.</div>
+      <div><b>${(dd * 100).toFixed(2)}%</b><br>drawdown máx.</div>
       <div><b>${Number.isFinite(pf) ? pf.toFixed(2) : "∞"}</b><br>profit factor</div>
+      <div><b>${pct(exp)}</b><br>expectativa (R)</div>
+      <div><b>${pct(pay)}</b><br>payoff</div>
+      <div><b>${pct(sharpeRatio)}</b><br>Sharpe anualizado</div>
+      <div><b>${pct(sortinoRatio)}</b><br>Sortino anualizado</div>
+      <div><b>${pct(rec)}</b><br>recovery factor</div>
+      <div><b>${(exposicao * 100).toFixed(1)}%</b><br>exposição</div>
+      <div><b>${duracao.toFixed(1)}</b><br>duração média (barras)</div>
     </div>
-    <div style="margin-top:8px">EMA ${rapida}/${lenta} · custo ${Number(cfg.btCusto).toFixed(2)}% + slippage ${Number(cfg.btSlippage).toFixed(2)}% por lado · capital inicial ${moeda(capitalInicial)}</div>`;
+    <div style="margin-top:8px">EMA ${rapida}/${lenta} · custo ${Number(cfg.btCusto).toFixed(2)}% + slippage ${Number(cfg.btSlippage).toFixed(2)}% por lado · capital inicial ${moeda(capitalInicial)} · R = 1% de risco por operação (unidade sintética: esta estratégia não define stop) · ${operacoesPorAno} operações/ano na anualização</div>
+  `;
 }
 
 
@@ -1605,6 +1655,7 @@ function ligarObjeto() {
 import { validarSerie, detectarDuplicatas, medirAtraso as medirAtrasoDados } from "./qualidade-dados";
 import { volumeProfile, cumulativeDelta, deltaDeVela } from "./orderflow";
 import { executarScreener } from "./screener";
+import { sharpe, sortino, expectancy, payoff, recoveryFactor, exposicaoAoMercado, duracaoMedia, curvaDeCapital, drawdownMaximo } from "./gestao-risco";
 
 function seloQualidade() {
   if (!candles.length) return "";

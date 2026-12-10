@@ -206,8 +206,8 @@ export function supertrend(
     const dnRaw = src + multiplicador * a;
 
     // Bandas da barra anterior (na primeira barra válida usa a bruta atual).
-    const up1 = up ?? upRaw;
-    const dn1 = dn ?? dnRaw;
+    const up1: number = up === null ? upRaw : up;
+    const dn1: number = dn === null ? dnRaw : dn;
     const fechoAnterior = i > 0 ? fecho[i - 1] : fecho[i];
 
     up = fechoAnterior > up1 ? Math.max(upRaw, up1) : upRaw;
@@ -505,7 +505,7 @@ export function mfi(
  *
  * Faixa: de -100 (fecho na máxima da janela) a 0 (fecho na mínima).
  * Caso degenerado: quando HH == LL (janela sem amplitude) o preço coincide com a
- * única faixa disponível e o valor devolvido é 0.
+ * única faixa disponível e o valor devolvido é -50 (mesma convenção do motor base).
  */
 export function williamsR(
   alta: number[],
@@ -523,7 +523,7 @@ export function williamsR(
       if (alta[j] > hh) hh = alta[j];
       if (baixa[j] < ll) ll = baixa[j];
     }
-    out[i] = hh === ll ? 0 : (-100 * (hh - fecho[i])) / (hh - ll);
+    out[i] = hh === ll ? -50 : (-100 * (hh - fecho[i])) / (hh - ll);
   }
   return out;
 }

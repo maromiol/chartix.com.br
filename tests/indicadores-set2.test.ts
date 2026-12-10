@@ -254,8 +254,10 @@ describe("ichimoku", () => {
     const r = ichimoku(H, L, C, 3, 5, 8, 2);
     for (let i = 2; i < 10; i++) eq(r.tenkan[i], 6.5 + i, 1e-9, `tenkan[${i}]`);
     for (let i = 4; i < 10; i++) eq(r.kijun[i], 5.5 + i, 1e-9, `kijun[${i}]`);
-    for (let i = 6; i < 10; i++) eq(r.senkouA[i], i + 2, 1e-9, `senkouA[${i}]`);
-    eq(r.senkouB[9], 11, 1e-9, "senkouB[9]");
+    // senkouA[j] com j = i + displacement: (6.5+i + 5.5+i)/2 = 6+i = j+4
+    for (let i = 6; i < 10; i++) eq(r.senkouA[i], i + 4, 1e-9, `senkouA[${i}]`);
+    // senkouB[j] = raw[i] = (H[i] + L[i-7])/2 = (10+i + i-2)/2 = 4+i = j+2
+    for (let i = 9; i < 10; i++) eq(r.senkouB[i], i + 2, 1e-9, `senkouB[${i}]`);
     for (let i = 0; i <= 7; i++) eq(r.chikou[i], 10 + i, 1e-9, `chikou[${i}]`);
     assert.equal(r.chikou[8], null);
     assert.equal(r.chikou[9], null);
@@ -270,7 +272,8 @@ describe("ichimoku", () => {
     for (let i = 26; i < n; i++) {
       assert.ok((r.kijun[i] as number) > (r.kijun[i - 1] as number), `kijun[${i}]`);
     }
-    eq(r.tenkan[8], (H[8] + L[6]) / 2, 1e-9);
+    // janela de 9 barras terminando em 8: max H = H[8] = 18 ; min L = L[0] = 5
+    eq(r.tenkan[8], (18 + 5) / 2, 1e-9, "tenkan[8]");
   });
 });
 
@@ -376,8 +379,10 @@ describe("donchian", () => {
     const h = ramp(n, 200).reverse();
     const l = ramp(n, 190).reverse();
     const r = donchian(h, l, 5);
+    // série decrescente: l = ramp(40,190).reverse() => l[i] = 190 + (n-1-i);
+    // o mínimo da janela (que termina em i) é a ÚLTIMA barra, l[i]
     for (let i = 4; i < n; i++) {
-      eq(r.inferior[i], 190 + (n - 1 - i) - 4, 1e-9, `inferior[${i}]`);
+      eq(r.inferior[i], 190 + (n - 1 - i), 1e-9, `inferior[${i}]`);
     }
   });
 });
@@ -420,20 +425,18 @@ describe("stochRsi", () => {
     const k = new Array(60).fill(100);
     const r = stochRsi(k, 14, 14, 3, 3);
     // 1ª barra válida do %K: rsiPeriodo(14) + stoPeriodo(14) - 1 + k(3) - 1 = 29
+    // 1ª barra válida do %D: 29 + d(3) - 1 = 31
     aquecimento(r.k, 29, "k");
-    for (let i = 29; i < k.length; i++) {
-      eq(r.k[i], 50, 1e-9, `k[${i}]`);
-      eq(r.d[i], 50, 1e-9, `d[${i}]`);
-    }
+    aquecimento(r.d, 31, "d");
+    for (let i = 29; i < k.length; i++) eq(r.k[i], 50, 1e-9, `k[${i}]`);
+    for (let i = 31; i < k.length; i++) eq(r.d[i], 50, 1e-9, `d[${i}]`);
   });
 
   test("série crescente: RSI = 100 => %K e %D = 50 (limite matemático)", () => {
     const k = ramp(60, 100);
     const r = stochRsi(k, 14, 14, 3, 3);
-    for (let i = 29; i < k.length; i++) {
-      eq(r.k[i], 50, 1e-9, `k[${i}]`);
-      assert.ok(r.k[i] !== null && r.d[i] !== null);
-    }
+    for (let i = 29; i < k.length; i++) eq(r.k[i], 50, 1e-9, `k[${i}]`);
+    for (let i = 31; i < k.length; i++) eq(r.d[i], 50, 1e-9, `d[${i}]`);
   });
 });
 
@@ -516,19 +519,23 @@ describe("williamsR", () => {
   });
 
   test("fecho na máxima da janela => 0 (limite superior)", () => {
+    // série CRESCENTE: o máximo da janela é a última barra, então fechar nela
+    // significa C == HH => %R = 0
     const n = 30;
     const h = ramp(n, 110);
     const l = ramp(n, 90);
-    const c = ramp(n, 110); // fechamento = máxima da janela
+    const c = h.slice(); // fechamento = H[i] = máxima da janela
     const r = williamsR(h, l, c, 14);
     for (let i = 13; i < n; i++) eq(r[i], 0, 1e-9, `williamsR[${i}]`);
   });
 
   test("fecho na mínima da janela => -100 (limite inferior)", () => {
+    // série DECRESCENTE: o mínimo da janela é a última barra, então fechar nela
+    // significa C == LL => %R = -100*(HH-LL)/(HH-LL) = -100
     const n = 30;
-    const h = ramp(n, 110);
-    const l = ramp(n, 90);
-    const c = ramp(n, 90); // fechamento = mínima da janela
+    const h = ramp(n, 200).reverse();
+    const l = ramp(n, 190).reverse();
+    const c = l.slice(); // fechamento = L[i] = mínima da janela
     const r = williamsR(h, l, c, 14);
     for (let i = 13; i < n; i++) eq(r[i], -100, 1e-9, `williamsR[${i}]`);
   });
