@@ -25,7 +25,52 @@ interface Cache {
   emMs: number;
 }
 
+interface D1Stmt {
+  bind(...vals: unknown[]): D1Stmt;
+  run(): Promise<unknown>;
+  first<T = unknown>(): Promise<T | null>;
+}
+interface D1 {
+  prepare(sql: string): D1Stmt;
+}
+
 let cache: Cache | null = null;
+
+const TABELA = "calendario_cache";
+
+async function garantirTabela(db: D1) {
+  await db
+    .prepare("CREATE TABLE IF NOT EXISTS calendario_cache (id TEXT PRIMARY KEY, corpo TEXT NOT NULL, em_ms INTEGER NOT NULL)")
+    .run();
+}
+
+async function lerDoBanco(db: D1 | undefined): Promise<Cache | null> {
+  if (!db) return null;
+  try {
+    await garantirTabela(db);
+    const linha = await db
+      .prepare("SELECT corpo, em_ms FROM calendario_cache WHERE id = ?")
+      .bind("semanal")
+      .first<{ corpo: string; em_ms: number }>();
+    if (!linha) return null;
+    return { corpo: linha.corpo, emMs: linha.em_ms };
+  } catch {
+    return null;
+  }
+}
+
+async function gravarNoBanco(db: D1 | undefined, corpo: string, emMs: number) {
+  if (!db) return;
+  try {
+    await garantirTabela(db);
+    await db
+      .prepare("INSERT INTO calendario_cache (id, corpo, em_ms) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET corpo = excluded.corpo, em_ms = excluded.em_ms")
+      .bind("semanal", corpo, emMs)
+      .run();
+  } catch {
+    // cache é apenas reserva: falhar aqui não pode derrubar a resposta
+  }
+}
 
 async function buscar(url: string): Promise<string | null> {
   const controle = new AbortController();
@@ -46,8 +91,9 @@ async function buscar(url: string): Promise<string | null> {
   }
 }
 
-export const onRequest = async (): Promise<Response> => {
+export const onRequest = async (context: { env: { DB?: D1 } }): Promise<Response> => {
   const agora = Date.now();
+  const db = context.env?.DB;
 
   // 1) cache fresco
   if (cache && agora - cache.emMs < TTL_MS) {
@@ -67,6 +113,7 @@ export const onRequest = async (): Promise<Response> => {
     const corpo = await buscar(url);
     if (!corpo) continue;
     cache = { corpo, emMs: agora };
+    void gravarNoBanco(db, corpo, agora);
     return new Response(corpo, {
       status: 200,
       headers: {
@@ -78,9 +125,12 @@ export const onRequest = async (): Promise<Response> => {
     });
   }
 
-  // 3) último payload bom (até 6 h) — com aviso explícito
-  if (cache && agora - cache.emMs < TTL_ESTALADO_MS) {
-    return new Response(cache.corpo, {
+  // 3) último payload bom (até 6 h) — memória do isolate ou D1 (compartilhado
+  //    entre isolates, que é o ponto: a fonte cai com frequência)
+  const reserva = cache ?? (await lerDoBanco(db));
+  if (reserva && agora - reserva.emMs < TTL_ESTALADO_MS) {
+    cache = reserva;
+    return new Response(reserva.corpo, {
       status: 200,
       headers: {
         "content-type": "application/json; charset=utf-8",
