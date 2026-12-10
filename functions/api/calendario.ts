@@ -33,6 +33,9 @@ async function buscarFonte(): Promise<{ dados?: unknown[]; status: number }> {
     try {
       const resposta = await fetch(url, {
         headers: { accept: "application/json", "user-agent": "Chartix/1.0 (+calendario)" },
+        // sem timeout, uma origem pendurada estoura o limite de wall time da
+        // Function e a borda devolve 502 — o que foi medido em produção.
+        signal: AbortSignal.timeout(5000),
       });
       if (!resposta.ok) continue;
       const dados = (await resposta.json()) as unknown;
@@ -61,7 +64,7 @@ export const onRequest = async (): Promise<Response> => {
   // 2) busca na fonte (com uma segunda tentativa)
   let resultado = await buscarFonte();
   if (!resultado.dados) {
-    await new Promise((r) => setTimeout(r, 1200));
+    await new Promise((r) => setTimeout(r, 800));
     resultado = await buscarFonte();
   }
 
