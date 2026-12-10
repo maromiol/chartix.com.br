@@ -30,6 +30,7 @@
         <button class="m-btn" id="m-fluxo">Fluxo</button>
         <button class="m-btn" id="m-screener">Screener</button>
         <button class="m-btn" id="m-risco">Risco</button>
+        <button class="m-btn" id="m-calendario">Calendário</button>
         <button class="m-btn" id="m-layoutbtn" aria-pressed="false">Layout ▦</button>
         <button class="m-btn" id="m-alertas">🔔 Alertas</button>
         <button class="m-btn" id="m-layouts">Layouts</button>
@@ -87,6 +88,14 @@
         <span id="rk-status" class="motor-status"></span>
       </div>
       <div id="rk-corpo" class="fl-grade"></div>
+    </div>
+
+    <div class="motor-calendario" id="m-calendario-panel" hidden>
+      <div class="al-row">
+        <button class="m-btn" id="cal-atualizar">Atualizar</button>
+        <span id="cal-status" class="motor-status"></span>
+      </div>
+      <div id="cal-corpo" class="cal-lista"></div>
     </div>
 
     <div class="motor-watch" id="m-watch-panel" hidden>
@@ -552,6 +561,14 @@
   .w-lista .up { color: #10b981; }
   .w-lista .down { color: #ef4444; }
   .w-lista button { background: none; border: 0; color: #94a3b8; cursor: pointer; font-family: var(--mono); }
+
+  .motor-calendario { padding: 10px 12px; border-top: 1px solid var(--border); background: rgba(18,22,33,.9); font-family: var(--mono); font-size: .74rem; color: var(--text-dim); }
+  .cal-lista { display: flex; flex-direction: column; gap: 6px; max-height: 220px; overflow-y: auto; }
+  .cal-dia { color: #94a3b8; border-bottom: 1px solid var(--border); padding-bottom: 2px; }
+  .cal-item { display: grid; grid-template-columns: 78px 1fr 70px; gap: 8px; padding: 2px 4px; }
+  .cal-item .alto { color: #ef4444; }
+  .cal-item .medio { color: #f5b942; }
+  .cal-item .baixo { color: #94a3b8; }
 
   .motor-risco { padding: 10px 12px; border-top: 1px solid var(--border); background: rgba(18,22,33,.9); font-family: var(--mono); font-size: .74rem; color: var(--text-dim); }
   .motor-inspetor { padding: 10px 12px; border-top: 1px solid var(--border); background: rgba(18,22,33,.92); font-family: var(--mono); font-size: .74rem; }

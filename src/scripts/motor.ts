@@ -1540,6 +1540,7 @@ import { validarSerie, detectarDuplicatas, medirAtraso as medirAtrasoDados } fro
 import { volumeProfile, cumulativeDelta, deltaDeVela } from "./orderflow";
 import { executarScreener } from "./screener";
 import { sharpe, sortino, expectancy, payoff, recoveryFactor, exposicaoAoMercado, duracaoMedia, curvaDeCapital, drawdownMaximo, tamanhoPosicao } from "./gestao-risco";
+import { fonteDeEventos, ordenarEventos, agruparPorDia, diferencaParaEvento } from "./calendario.ts";
 
 function seloQualidade() {
   if (!candles.length) return "";
@@ -1697,6 +1698,70 @@ function ligarPainelRisco() {
 }
 
 
+
+/* ---------------- calendário econômico ---------------- */
+async function carregarCalendario() {
+  const corpo = document.getElementById("cal-corpo");
+  const status = document.getElementById("cal-status");
+  if (!corpo) return;
+  if (status) status.textContent = "consultando fontes públicas…";
+  try {
+    // a fonte macro não tem CORS: consumimos o proxy da borda (/api/calendario)
+    const resultado = await fonteDeEventos({
+      fontes: ["forexfactory-semanal"],
+      buscar: async () => {
+        const r = await fetch("/api/calendario");
+        const corpo = await r.text();
+        return { ok: r.ok, status: r.status, text: async () => corpo } as never;
+      },
+    });
+    const eventos = ordenarEventos(resultado.eventos || []);
+    if (!eventos.length) {
+      const erros = (resultado.erros || []).map((e) => e.mensagem || e.fonte).join("; ");
+      corpo.innerHTML = `<div>nenhum evento obtido${erros ? ` — ${erros}` : ""}</div>`;
+      if (status) status.textContent = "fonte indisponível";
+      return;
+    }
+    const agoraIso = Math.floor(Date.now() / 1000);
+    const futuros = eventos.filter((ev) => {
+      const t = Date.parse(ev.dataHora);
+      return Number.isFinite(t) ? t / 1000 >= agoraIso - 3600 : false;
+    });
+    const grupos = agruparPorDia(futuros.length ? futuros : eventos, "America/Sao_Paulo");
+    const agora = Math.floor(Date.now() / 1000);
+    corpo.innerHTML = grupos
+      .map((grupo) => {
+        const itens = grupo.eventos
+          .map((ev) => {
+            const dif = diferencaParaEvento(ev, agora);
+            const em = dif && !dif.passou ? `em ${Math.max(0, Math.round(dif.segundos / 3600))}h` : "passado";
+            const hora = ev.dataHora ? ev.dataHora.slice(11, 16) : "";
+            return `<div class="cal-item"><span>${hora} UTC</span><span>${ev.titulo}</span>` +
+              `<span class="${ev.impacto}">${ev.impacto} · ${em}</span></div>`;
+          })
+          .join("");
+        return `<div class="cal-dia">${grupo.dia}</div>${itens}`;
+      })
+      .join("");
+    if (status) status.textContent = `${eventos.length} eventos · fonte ${resultado.fonte || "n/d"}`;
+  } catch (err) {
+    corpo.innerHTML = `<div>falha: ${String((err as Error)?.message || err).slice(0, 90)}</div>`;
+    if (status) status.textContent = "erro";
+  }
+}
+
+
+function ligarCalendario() {
+  document.getElementById("m-calendario")?.addEventListener("click", () => {
+    const p = document.getElementById("m-calendario-panel");
+    if (!p) return;
+    p.hidden = !p.hidden;
+    if (!p.hidden) void carregarCalendario();
+  });
+  document.getElementById("cal-atualizar")?.addEventListener("click", () => void carregarCalendario());
+}
+
+
 if (canvas) {
   engine = new ChartEngine(canvas, { volume: true });
   engine.drawings.onToolChange = (t) => {
@@ -1739,6 +1804,7 @@ if (canvas) {
   ligarLayouts();
   ligarMtf();
   ligarPainelRisco();
+  ligarCalendario();
   ligarSync();
   renderTfBar();
   ligarLateral();
