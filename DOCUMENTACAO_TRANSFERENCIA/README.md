@@ -47,6 +47,11 @@ Site **100% estático** (Astro 5, saída `dist/`), com quatro páginas — landi
 | 11 | [11_KNOWN_ISSUES.md](11_KNOWN_ISSUES.md) | pendências, lacunas e o que **não** foi verificado |
 | 12 | [12_FILE_MANIFEST.md](12_FILE_MANIFEST.md) | inventário gerado: caminho, linhas, bytes, hash |
 | 13 | [13_RECONSTRUCTION_GUIDE.md](13_RECONSTRUCTION_GUIDE.md) | reconstruir do zero, na ordem |
+| 14 | [14_ARQUITETURA_ALVO.md](14_ARQUITETURA_ALVO.md) | arquitetura alvo do produto |
+| 15 | [15_REFERENCIAS_E_PARIDADE.md](15_REFERENCIAS_E_PARIDADE.md) | referências e paridade inicial |
+| 16 | [16_LEVANTAMENTO_FUNCIONALIDADES.md](16_LEVANTAMENTO_FUNCIONALIDADES.md) | inventário medido dos 5 sites |
+| 17 | [17_ARQUITETURA.md](17_ARQUITETURA.md) | arquitetura, banco e API |
+| 18 | [18_MATRIZ_EQUIVALENCIA.md](18_MATRIZ_EQUIVALENCIA.md) | matriz de equivalência com evidência |
 | — | [FATOS.json](FATOS.json) | dado bruto da medição (consumível por script) |
 | — | `capturas/` | 6 capturas reais (desktop 1440 e mobile 390) |
 
