@@ -152,6 +152,47 @@ export class ChartEngine {
     this.setEma(periodos.map((period, i) => ({ period, color: cores[i % cores.length] })));
   }
 
+  /** caixa (em px de CSS) do desenho selecionado, para a barra flutuante */
+  caixaSelecao(): { x: number; y: number; w: number; h: number } | null {
+    const d = this.drawings;
+    if (d.selected === null) return null;
+    const s = d.shapes.find((x) => x.id === d.selected);
+    if (!s || !s.pts.length) return null;
+    const g = this.geo();
+    const xs = s.pts.map((p) => g.xOfTime(p.t)).filter((v): v is number => v !== null);
+    const ys = s.pts.map((p) => g.yOfPrice(p.p));
+    if (!xs.length) return null;
+    const minX = Math.min(...xs);
+    const maxX = Math.max(...xs);
+    const minY = Math.min(...ys);
+    const maxY = Math.max(...ys);
+    return { x: minX, y: minY, w: Math.max(1, maxX - minX), h: Math.max(1, maxY - minY) };
+  }
+
+  /** vela sob a coordenada x (para o cabeçalho OHLC) */
+  velaEm(x: number): Candle | null {
+    const cw = this.plotW / Math.max(1, this.bars + (this.opt.barrasDireita || 0));
+    const i = Math.floor(x / cw);
+    if (i < 0) return null;
+    return this.data[this.offset + i] ?? null;
+  }
+
+  get ponteiro() {
+    return this.mouse;
+  }
+
+  redesenhar() {
+    this.draw();
+  }
+
+  get barrasVisiveis() {
+    return this.bars;
+  }
+
+  get deslocamento() {
+    return this.offset;
+  }
+
   setEscala(modo: "linear" | "log" | "percent") {
     this.opt.escala = modo;
     this.opt.log = modo === "log";

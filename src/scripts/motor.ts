@@ -1,7 +1,7 @@
 import { fetchCandles, fetchTicker, fmtPrice, type Candle } from "./market";
 import { ChartEngine } from "./engine";
 import type { Tool } from "./draw";
-import { rsi } from "./indicadores";
+import { rsiNiveis } from "./indicadores";
 
 const canvas = document.getElementById("canvas") as HTMLCanvasElement | null;
 const status = document.getElementById("m-status");
@@ -752,14 +752,16 @@ function ligarLayouts() {
 }
 
 /* ---------------- RSI multi-timeframe ---------------- */
-const TFS_MTF = ["5m", "15m", "1h", "4h", "1d", "1w"];
+const TFS_MTF = ["1m", "3m", "5m", "15m", "1h", "4h", "1d", "1w", "1M"];
 let mtfTimer = 0;
 
 async function carregarRsiMtf() {
   const corpo = document.getElementById("mtf-corpo");
   if (!corpo) return;
+  const rodape = document.getElementById("mtf-rodape");
   if (!/USDT$/.test(symbol)) {
-    corpo.innerHTML = '<tr><td colspan="5">fonte indisponível para este ativo (só cripto na Binance)</td></tr>';
+    corpo.innerHTML = '<tr><td colspan="5">fonte indisponível para este ativo</td></tr>';
+    if (rodape) rodape.textContent = "Atualizado —";
     return;
   }
   const linhas: string[] = [];
@@ -769,18 +771,24 @@ async function carregarRsiMtf() {
       if (!r.ok) throw new Error(String(r.status));
       const k = (await r.json()) as unknown[][];
       const fechos = k.map((c) => Number(c[4]));
-      const v = rsi(fechos, 14).at(-1);
-      if (v === null || v === undefined || !Number.isFinite(v)) throw new Error("sem valor");
-      const classe = v >= 70 ? "sc" : v <= 30 ? "sv" : "";
-      const estado = v >= 70 ? "sobrecompra" : v <= 30 ? "sobrevenda" : "neutro";
+      const info = rsiNiveis(fechos, 14, [30, 70]);
+      if (!info) throw new Error("sem valor");
+      const cor = info.anterior === null ? "neutro" : info.rsi > info.anterior ? "alta" : info.rsi < info.anterior ? "baixa" : "neutro";
+      const seta = cor === "alta" ? "▲" : cor === "baixa" ? "▼" : "–";
+      const classeRsi = info.rsi >= 70 ? "sc" : info.rsi <= 30 ? "sv" : "";
+      const rotulo = t === "1d" ? "1D" : t === "1w" ? "1S" : t;
       linhas.push(
-        `<tr><td>${t}</td><td class="${classe}"><b>${v.toFixed(1)}</b></td><td>30</td><td>70</td><td class="${classe}">${estado}</td></tr>`,
+        `<tr><td>${rotulo}</td><td class="${classeRsi}">${info.rsi.toFixed(2)}</td>` +
+          `<td>${info.precos["30"] ? info.precos["30"].toFixed(2) : "—"}</td>` +
+          `<td>${info.precos["70"] ? info.precos["70"].toFixed(2) : "—"}</td>` +
+          `<td class="mtf-cor"><span class="${cor}">${seta}</span></td></tr>`,
       );
     } catch {
       linhas.push(`<tr><td>${t}</td><td colspan="4">indisponível</td></tr>`);
     }
   }
   corpo.innerHTML = linhas.join("");
+  if (rodape) rodape.textContent = `Atualizado ${new Date().toLocaleTimeString("pt-BR")}`;
 }
 
 function ligarMtf() {
@@ -1022,6 +1030,108 @@ function ligarBusca() {
   });
 }
 
+/* ---------------- cabeçalho OHLC, barra do objeto e períodos ---------------- */
+function minutosDoTf(t: string): number {
+  const mapa: Record<string, number> = { "1m": 1, "3m": 3, "5m": 5, "15m": 15, "30m": 30, "1h": 60, "2h": 120, "4h": 240, "6h": 360, "8h": 480, "12h": 720, "1d": 1440, "3d": 4320, "1w": 10080, "1M": 43200 };
+  return mapa[t] ?? 60;
+}
+
+function atualizarOhlc() {
+  if (!engine) return;
+  const alvo = engine.ponteiro ? engine.velaEm(engine.ponteiro.x) : candles[candles.length - 1];
+  if (!alvo) return;
+  const set = (id: string, v: string) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = v;
+  };
+  set("oh-open", fmtPrice(alvo.open));
+  set("oh-high", fmtPrice(alvo.high));
+  set("oh-low", fmtPrice(alvo.low));
+  set("oh-close", fmtPrice(alvo.close));
+  set("oh-vol", alvo.volume >= 1000 ? `${(alvo.volume / 1000).toFixed(1)}k` : alvo.volume.toFixed(1));
+  const varEl = document.getElementById("oh-var");
+  if (varEl) {
+    const v = alvo.open ? ((alvo.close - alvo.open) / alvo.open) * 100 : 0;
+    varEl.textContent = `${v >= 0 ? "+" : ""}${v.toFixed(2)}%`;
+    varEl.className = v >= 0 ? "up" : "down";
+  }
+}
+
+function atualizarBarraObjeto() {
+  const barra = document.getElementById("m-objbar");
+  if (!barra || !engine) return;
+  const caixa = engine.caixaSelecao();
+  if (!caixa) {
+    barra.hidden = true;
+    return;
+  }
+  barra.hidden = false;
+  const largura = barra.offsetWidth || 300;
+  const esq = Math.max(4, Math.min(caixa.x + caixa.w / 2 - largura / 2, (engine as unknown as { width: number }).width - largura - 4));
+  const topo = Math.max(4, caixa.y - 40);
+  barra.style.left = `${esq}px`;
+  barra.style.top = `${topo}px`;
+}
+
+function ligarObjeto() {
+  const cor = document.getElementById("ob-cor") as HTMLInputElement | null;
+  cor?.addEventListener("input", () => {
+    engine?.drawings.aplicarEstilo({ cor: cor.value }, true);
+    engine?.redesenhar();
+  });
+  const largura = document.getElementById("ob-largura") as HTMLSelectElement | null;
+  largura?.addEventListener("change", () => {
+    engine?.drawings.aplicarEstilo({ largura: Number(largura.value) }, true);
+    engine?.redesenhar();
+  });
+  const traco = document.getElementById("ob-traco") as HTMLSelectElement | null;
+  traco?.addEventListener("change", () => {
+    const v = traco.value;
+    engine?.drawings.aplicarEstilo({ tracejado: v === "0" ? [] : v.split(",").map(Number) }, true);
+    engine?.redesenhar();
+  });
+  const acao = (id: string, fn: () => void) => document.getElementById(id)?.addEventListener("click", () => { fn(); engine?.redesenhar(); atualizarBarraObjeto(); });
+  acao("ob-lock", () => engine?.drawings.alternarBloqueio());
+  acao("ob-hide", () => engine?.drawings.alternarOculto());
+  acao("ob-dup", () => engine?.drawings.duplicarSelecionado());
+  acao("ob-frente", () => engine?.drawings.trazerParaFrente());
+  acao("ob-del", () => engine?.drawings.apagarSelecionado());
+  acao("ob-undo", () => engine?.drawings.undo());
+  acao("ob-redo", () => engine?.drawings.refazer());
+
+  document.querySelectorAll<HTMLButtonElement>("[data-range]").forEach((b) => {
+    b.addEventListener("click", () => {
+      const dias = Number(b.dataset.range);
+      document.querySelectorAll("[data-range]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+      if (!engine) return;
+      if (!dias) {
+        engine.setBarras(0);
+        return;
+      }
+      const velas = Math.round((dias * 1440) / minutosDoTf(tf));
+      engine.setBarras(Math.min(candles.length, Math.max(10, velas)));
+    });
+  });
+
+  document.getElementById("m-auto")?.addEventListener("click", (ev) => {
+    const b = ev.currentTarget as HTMLButtonElement;
+    const ligado = b.getAttribute("aria-pressed") !== "true";
+    b.setAttribute("aria-pressed", String(ligado));
+    engine?.setAutoEscala(ligado);
+  });
+  document.getElementById("m-log")?.addEventListener("click", (ev) => {
+    const b = ev.currentTarget as HTMLButtonElement;
+    const log = b.getAttribute("aria-pressed") !== "true";
+    b.setAttribute("aria-pressed", String(log));
+    engine?.setEscala(log ? "log" : "linear");
+  });
+
+  window.setInterval(() => {
+    atualizarOhlc();
+    atualizarBarraObjeto();
+  }, 400);
+}
+
 if (canvas) {
   engine = new ChartEngine(canvas, { volume: true });
   engine.drawings.onToolChange = (t) => {
@@ -1039,6 +1149,7 @@ if (canvas) {
   ligarLayouts();
   ligarMtf();
   renderTfBar();
+  ligarObjeto();
   ligarWatchlist();
   ligarBusca();
   aplicarConfig();

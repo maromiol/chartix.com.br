@@ -72,6 +72,15 @@
       </div>
       <span class="motor-status" id="m-status">carregando…</span>
     </div>
+    <div class="motor-ohlc" id="m-ohlc">
+      <span><i>A</i> <b id="oh-open">—</b></span>
+      <span><i>M</i> <b id="oh-high">—</b></span>
+      <span><i>m</i> <b id="oh-low">—</b></span>
+      <span><i>F</i> <b id="oh-close">—</b></span>
+      <span id="oh-var">—</span>
+      <span><i>Vol</i> <b id="oh-vol">—</b></span>
+    </div>
+
     <div class="motor-canvas" id="m-grade" data-n="1">
       <div class="pane"><canvas id="canvas"></canvas></div>
     </div>
@@ -85,8 +94,11 @@
 
     <div class="motor-mtf" id="m-mtf-panel" hidden>
       <table class="mtf-tabela">
-        <thead><tr><th>Timeframe</th><th>RSI 14</th><th>30</th><th>70</th><th>Estado</th></tr></thead>
+        <thead>
+          <tr><th>Time</th><th>RSI 14</th><th>V. RSI 30</th><th>V. RSI 70</th><th>Cor</th></tr>
+        </thead>
         <tbody id="mtf-corpo"><tr><td colspan="5">calculando…</td></tr></tbody>
+        <tfoot><tr><td colspan="5" id="mtf-rodape">Atualizado —</td></tr></tfoot>
       </table>
     </div>
 
@@ -223,6 +235,31 @@
       </div>
     </div>
 
+    <div class="m-objbar" id="m-objbar" hidden>
+      <input type="color" id="ob-cor" title="Cor" value="#2962ff">
+      <select id="ob-largura" title="Espessura"><option>1</option><option>1.5</option><option selected>2</option><option>3</option><option>4</option></select>
+      <select id="ob-traco" title="Traço"><option value="0">—</option><option value="6,4">- -</option><option value="2,3">···</option></select>
+      <button id="ob-lock" title="Bloquear">🔒</button>
+      <button id="ob-hide" title="Ocultar">👁</button>
+      <button id="ob-dup" title="Duplicar">⧉</button>
+      <button id="ob-frente" title="Trazer para frente">↑</button>
+      <button id="ob-del" title="Excluir">🗑</button>
+      <button id="ob-undo" title="Desfazer">↶</button>
+      <button id="ob-redo" title="Refazer">↷</button>
+    </div>
+
+    <div class="motor-ranges" id="m-ranges">
+      <button data-range="1">1D</button>
+      <button data-range="5">5D</button>
+      <button data-range="30">1M</button>
+      <button data-range="90">3M</button>
+      <button data-range="365">1A</button>
+      <button data-range="0" aria-pressed="true">Tudo</button>
+      <span class="grow"></span>
+      <button id="m-auto" aria-pressed="true" title="Escala automática">A</button>
+      <button id="m-log" aria-pressed="false" title="Escala logarítmica">L</button>
+    </div>
+
     <div class="motor-replay" id="m-replay-bar" hidden>
       <label for="m-data">Início</label>
       <input type="datetime-local" id="m-data" />
@@ -313,7 +350,38 @@
     font-size: 0.72rem;
     color: var(--text-dim);
   }
-  .motor-canvas {
+  .motor-ohlc {
+    display: flex; gap: 14px; align-items: center; padding: 4px 12px;
+    font-family: var(--mono); font-size: .72rem; color: var(--text-dim);
+    border-top: 1px solid var(--border); background: rgba(13,17,26,.6);
+  }
+  .motor-ohlc i { font-style: normal; color: #64748b; }
+  .motor-ohlc b { color: var(--text); font-weight: 500; }
+  .motor-ohlc .up { color: #10b981; }
+  .motor-ohlc .down { color: #ef4444; }
+
+  .m-objbar {
+    position: absolute; z-index: 6; display: flex; gap: 4px; align-items: center;
+    background: #0f1420; border: 1px solid var(--border); border-radius: 8px;
+    padding: 4px 6px; box-shadow: 0 8px 24px rgba(0,0,0,.45);
+  }
+  .m-objbar input[type="color"] { width: 26px; height: 24px; border: 1px solid var(--border); border-radius: 5px; background: transparent; }
+  .m-objbar select { height: 24px; background: #0d111a; border: 1px solid var(--border); border-radius: 5px; color: var(--text); font-family: var(--mono); font-size: .72rem; }
+  .m-objbar button { height: 24px; min-width: 26px; background: #131a28; border: 1px solid var(--border); border-radius: 5px; color: var(--text); cursor: pointer; font-size: .8rem; }
+  .m-objbar button:hover { border-color: rgba(41,98,255,.6); }
+
+  .motor-ranges {
+    display: flex; gap: 4px; align-items: center; padding: 5px 10px;
+    border-top: 1px solid var(--border); font-family: var(--mono); font-size: .72rem;
+    color: var(--text-dim); background: rgba(13,17,26,.6);
+  }
+  .motor-ranges .grow { flex: 1; }
+  .motor-ranges button {
+    height: 24px; padding: 0 8px; background: transparent; border: 1px solid transparent;
+    border-radius: 5px; color: var(--text-dim); cursor: pointer; font-family: var(--mono); font-size: .72rem;
+  }
+  .motor-ranges button[aria-pressed="true"] { background: var(--accent-soft); border-color: rgba(41,98,255,.45); color: #cdd8f2; }
+  .motor-canvas { position: relative;
     flex: 1;
     min-height: 0;
     display: grid;
@@ -348,12 +416,20 @@
   .w-lista .down { color: #ef4444; }
   .w-lista button { background: none; border: 0; color: #94a3b8; cursor: pointer; font-family: var(--mono); }
 
-  .motor-mtf { padding: 10px 12px; border-top: 1px solid var(--border); background: rgba(18,22,33,.9); }
-  .mtf-tabela { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: .75rem; }
-  .mtf-tabela th { text-align: left; color: var(--text-dim); font-weight: 500; padding: 3px 8px; border-bottom: 1px solid var(--border); }
-  .mtf-tabela td { padding: 3px 8px; border-bottom: 1px solid rgba(43,51,75,.35); }
-  .mtf-tabela .sc { color: #ef4444; }
-  .mtf-tabela .sv { color: #10b981; }
+  .motor-mtf { padding: 8px 10px; border-top: 1px solid var(--border); background: #10203a; }
+  .motor-mtf .mtf-tabela { background: #13305a; border-radius: 6px; overflow: hidden; }
+  .mtf-tabela { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: .72rem; }
+  .mtf-tabela th { text-align: left; color: #e8eefc; font-weight: 600; padding: 5px 8px; background: #1b3f74; border-right: 1px solid #0e2444; }
+  .mtf-tabela td { padding: 4px 8px; border-top: 1px solid #0e2444; color: #eef3ff; }
+  .mtf-tabela tbody tr:nth-child(even) { background: #15355f; }
+  .mtf-tabela tfoot td { color: #9db4d8; font-size: .68rem; padding: 4px 8px; background: #0f2a4d; }
+  .mtf-tabela .sc { color: #ff8080; }
+  .mtf-tabela .sv { color: #6ee7a8; }
+  .mtf-cor { text-align: center; }
+  .mtf-cor span { display: inline-block; min-width: 26px; padding: 1px 4px; border-radius: 3px; color: #fff; font-size: .7rem; }
+  .mtf-cor .alta { background: #16a34a; }
+  .mtf-cor .baixa { background: #dc2626; }
+  .mtf-cor .neutro { background: #3b5b86; }
 
   .motor-alertas, .motor-layouts {
     padding: 10px 12px; border-top: 1px solid var(--border);

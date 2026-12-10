@@ -83,6 +83,7 @@ export class Drawings {
   onToolChange?: (t: Tool) => void;
   estilo: Estilo = { cor: "#2962ff", largura: 1.5, tracejado: [], opacidade: 1, direita: false, esquerda: false };
   private pending: Pt[] = [];
+  private refazerPilha: Shape[][] = [];
   private undoStack: Shape[][] = [];
   onChange?: () => void;
 
@@ -162,6 +163,7 @@ export class Drawings {
 
   private commit(s: Omit<Shape, "id" | "color">) {
     this.undoStack.push(this.snapshot());
+    this.refazerPilha = [];
     if (this.undoStack.length > 60) this.undoStack.shift();
     this.shapes.push({ id: seq++, color: this.estilo.cor, estilo: { ...this.estilo }, ...s });
     this.onChange?.();
@@ -231,6 +233,54 @@ export class Drawings {
     if (!alvo) return;
     this.undoStack.push(this.snapshot());
     alvo.hidden = !alvo.hidden;
+    this.onChange?.();
+  }
+
+  apagarSelecionado() {
+    if (this.selected === null) return;
+    this.undoStack.push(this.snapshot());
+    this.shapes = this.shapes.filter((s) => s.id !== this.selected);
+    this.selected = null;
+    this.onChange?.();
+  }
+
+  duplicarSelecionado() {
+    const s = this.shapes.find((x) => x.id === this.selected);
+    if (!s) return;
+    this.undoStack.push(this.snapshot());
+    const copia: Shape = { ...s, id: seq++, pts: s.pts.map((p) => ({ t: p.t, p: p.p })) };
+    this.shapes.push(copia);
+    this.selected = copia.id;
+    this.onChange?.();
+  }
+
+  alternarBloqueio() {
+    const s = this.shapes.find((x) => x.id === this.selected);
+    if (!s) return;
+    s.locked = !s.locked;
+    this.onChange?.();
+  }
+
+  alternarOculto() {
+    const s = this.shapes.find((x) => x.id === this.selected);
+    if (!s) return;
+    s.hidden = !s.hidden;
+    this.selected = s.hidden ? null : s.id;
+    this.onChange?.();
+  }
+
+  trazerParaFrente() {
+    const s = this.shapes.find((x) => x.id === this.selected);
+    if (!s) return;
+    this.shapes = [...this.shapes.filter((x) => x.id !== s.id), s];
+    this.onChange?.();
+  }
+
+  refazer() {
+    if (!this.refazerPilha.length) return;
+    this.undoStack.push(this.snapshot());
+    this.shapes = this.refazerPilha.pop()!;
+    this.selected = null;
     this.onChange?.();
   }
 

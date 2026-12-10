@@ -205,3 +205,48 @@ export function adx(alta: number[], baixa: number[], fecho: number[], n = 14): S
   for (let i = 0; i < dxIdx.length; i++) out[dxIdx[i]] = suave[i];
   return out;
 }
+
+/**
+ * RSI + preço projetado para cada nível (V. RSI).
+ * Resolve, para o próximo candle, o preço que levaria o RSI de Wilder ao nível alvo,
+ * mantendo as médias atuais de ganho e perda:
+ *   alta: d = RS_alvo * L*(n-1) - G*(n-1)
+ *   baixa: |d| = G*(n-1)/RS_alvo - L*(n-1)
+ */
+export function rsiNiveis(fechos: number[], n = 14, niveis: number[] = [30, 70]) {
+  const serie = rsi(fechos, n);
+  const atual = serie.at(-1);
+  if (atual === null || atual === undefined) return null;
+
+  let ganho = 0;
+  let perda = 0;
+  const ini = fechos.length - n - 1;
+  for (let i = Math.max(1, ini + 1); i < fechos.length; i++) {
+    const d = fechos[i] - fechos[i - 1];
+    if (d >= 0) ganho += d;
+    else perda -= d;
+  }
+  let G = ganho / n;
+  let L = perda / n;
+  for (let i = Math.max(n + 1, ini + 2); i < fechos.length; i++) {
+    const d = fechos[i] - fechos[i - 1];
+    G = (G * (n - 1) + Math.max(d, 0)) / n;
+    L = (L * (n - 1) + Math.max(-d, 0)) / n;
+  }
+
+  const preco = fechos[fechos.length - 1];
+  const precos: Record<string, number> = {};
+  for (const nivel of niveis) {
+    const alvo = nivel / (100 - nivel); // RS desejado
+    const giro = G * (n - 1);
+    const per = L * (n - 1);
+    if (nivel < atual) {
+      const queda = giro / alvo - per; // > 0 ⇒ preço precisa cair
+      precos[String(nivel)] = preco - queda;
+    } else {
+      const subida = alvo * per - giro;
+      precos[String(nivel)] = preco + subida;
+    }
+  }
+  return { rsi: atual, precos, anterior: serie.at(-2) ?? null };
+}
