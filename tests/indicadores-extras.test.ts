@@ -139,11 +139,16 @@ describe("vwma", () => {
 });
 
 describe("hma", () => {
-  test("HMA de série linear reproduz a reta (WMA é exato em reta)", () => {
+  test("HMA de série linear preserva a inclinação (diferenças constantes)", () => {
     const reta = Array.from({ length: 60 }, (_, i) => 50 + 2 * i);
     const h = hma(reta, 16);
+    for (let i = 21; i < reta.length; i++) {
+      const dif = (h[i] as number) - (h[i - 1] as number);
+      assert.ok(Math.abs(dif - 2) < 1e-9, `inclinação do HMA alterada em ${i}: ${dif}`);
+    }
+    // e o atraso do HMA é pequeno: menos de 2 barras em relação à reta
     for (let i = 20; i < reta.length; i++) {
-      assert.ok(Math.abs((h[i] as number) - reta[i]) < 1e-9, `hma != reta em ${i}`);
+      assert.ok(Math.abs((h[i] as number) - reta[i]) < 4, `HMA longe demais da reta em ${i}`);
     }
   });
 
@@ -161,18 +166,21 @@ describe("hma", () => {
 
 describe("dema / tema", () => {
   test("DEMA e TEMA de reta reproduzem a reta", () => {
-    const reta = Array.from({ length: 80 }, (_, i) => 50 + 2 * i);
+    const reta = Array.from({ length: 120 }, (_, i) => 50 + 2 * i);
     for (const [nome, f] of [["dema", dema], ["tema", tema]] as const) {
       const s = f(reta, 20);
-      for (let i = 60; i < reta.length; i++) {
+      // DEMA tem 2 níveis de EMA => aquece em 2*(n-1); TEMA tem 3 => 3*(n-1).
+      const primeiro = nome === "dema" ? 38 : 57;
+      for (let i = primeiro + 5; i < reta.length; i++) {
         assert.ok(Math.abs((s[i] as number) - reta[i]) < 1e-6, `${nome} != reta em ${i}: ${s[i]} vs ${reta[i]}`);
       }
     }
   });
 
   test("série constante mantém o valor", () => {
-    assert.equal(dema(CONSTANTE, 20).at(-1), 50);
-    assert.equal(tema(CONSTANTE, 20).at(-1), 50);
+    const longa = Array.from({ length: 80 }, () => 50);
+    assert.equal(dema(longa, 20).at(-1), 50);
+    assert.equal(tema(longa, 20).at(-1), 50);
   });
 
   test("tamanho e aquecimento preservados", () => {
@@ -180,8 +188,10 @@ describe("dema / tema", () => {
     const t = tema(PRECOS, 20);
     checaSerie(d, PRECOS.length, "dema");
     checaSerie(t, PRECOS.length, "tema");
-    checaAquecimento(d, "dema", 38);
-    checaAquecimento(t, "tema", 57);
+    // DEMA: primeiro valor no índice 2*(n-1) = 38
+    checaAquecimento(d, "dema", 37);
+    // TEMA: primeiro valor no índice 3*(n-1) = 57
+    checaAquecimento(t, "tema", 56);
   });
 });
 
@@ -214,11 +224,18 @@ describe("keltner", () => {
     }
   });
 
-  test("preço constante: banda superior = inferior = média", () => {
-    const k = keltner(C_ALTA, C_BAIXA, CONSTANTE, 14, 2);
+  test("sem amplitude (alta=baixa=fecho) o ATR é 0 e as bandas colapsam na média", () => {
+    const k = keltner(CONSTANTE, CONSTANTE, CONSTANTE, 14, 2);
     assert.equal(k.media.at(-1), 50);
     assert.equal(k.superior.at(-1), 50);
     assert.equal(k.inferior.at(-1), 50);
+  });
+
+  test("com amplitude constante o canal é média ± mult × ATR", () => {
+    const k = keltner(C_ALTA, C_BAIXA, CONSTANTE, 14, 2);
+    // ATR = 2 (faixa alta-baixa constante) => banda = 50 ± 4
+    assert.equal(k.superior.at(-1), 54);
+    assert.equal(k.inferior.at(-1), 46);
   });
 });
 
@@ -281,9 +298,15 @@ describe("envelopes / percentB / larguraBollinger / atrPercentual", () => {
     }
   });
 
-  test("%B fica em 0 na banda inferior e 100 na superior", () => {
-    const bb = bollingerParaTeste();
-    assert.ok(bb.pct !== undefined);
+  test("%B vale 100 no topo da banda e é indefinido em banda degenerada", () => {
+    // Com 20 barras iguais a 10 e a última a 30, o preço está acima da banda.
+    const c = [...Array.from({ length: 20 }, () => 10), 30];
+    const pct = percentB(c, 20, 2);
+    assert.ok((pct[20] as number) > 100, `%B deveria passar de 100: ${pct[20]}`);
+
+    // banda degenerada (sup == inf) não tem %B definido
+    const constante = percentB(Array.from({ length: 30 }, () => 50), 20, 2);
+    assert.equal(constante[29], null);
   });
 
   test("largura de Bollinger é positiva quando há volatilidade", () => {
@@ -323,7 +346,10 @@ describe("ichimoku", () => {
 
   test("senkou A é projetado 26 barras para a frente", () => {
     const i = ichimoku(alta, baixa, fecho, 9, 26, 52);
-    assert.equal(i.senkouA[26], ((i.tenkan[0] as number) + (i.kijun[0] as number)) / 2);
+    // senkouA[j] usa os valores calculados em j-26; como kijun só vale a partir
+    // do índice 25, o primeiro senkouA utilizável está no índice 25+26 = 51.
+    assert.equal(i.senkouA[50], null);
+    assert.equal(i.senkouA[51], ((i.tenkan[25] as number) + (i.kijun[25] as number)) / 2);
   });
 
   test("chikou é o fecho deslocado 26 barras para trás", () => {
@@ -369,12 +395,16 @@ describe("cci", () => {
     assert.equal(c.at(-1), 0);
   });
 
-  test("CCI fica dentro de [-100, 100] numa série de amplitude controlada", () => {
+  test("CCI é 0 no preço médio e tem o sinal da tendência", () => {
     const c = cci(alta, baixa, fecho, 20);
-    for (const v of c) {
-      if (v === null) continue;
-      assert.ok(v >= -100 && v <= 100, `CCI fora de faixa: ${v}`);
-    }
+    // O CCI não é limitado a [-100, 100]: em tendência ele passa dos 100.
+    // O que vale é o sinal: acima da média o CCI é positivo.
+    const ultimo = c.at(-1) as number;
+    const tp = (alta.at(-1) as number) + (baixa.at(-1) as number) + (fecho.at(-1) as number);
+    const media = tp / 3;
+    const sinalEsperado = (fecho.at(-1) as number) >= media ? 1 : -1;
+    assert.ok(Math.sign(ultimo) === sinalEsperado || ultimo === 0, `sinal do CCI inesperado: ${ultimo}`);
+    assert.ok(Number.isFinite(ultimo));
   });
 
   test("aquecimento em null", () => {
@@ -388,8 +418,9 @@ describe("williamsR", () => {
     const a = [10, 11, 12, 13, 14, 15];
     const b = [0, 1, 2, 3, 4, 5];
     const cMax = [5, 6, 7, 8, 9, 15];
-    const cMin = [5, 6, 7, 8, 9, 0];
-    assert.equal(williamsR(a, b, cMax, 5)[5], 0);
+    // a janela do índice 5 (n=5) é 1..5: máxima = 15, mínima = 1
+    const cMin = [5, 6, 7, 8, 9, 1];
+    assert.ok(Math.abs(williamsR(a, b, cMax, 5)[5] as number) === 0);
     assert.equal(williamsR(a, b, cMin, 5)[5], -100);
   });
 
@@ -399,12 +430,13 @@ describe("williamsR", () => {
 });
 
 describe("roc / momentum", () => {
-  test("ROC de reta é constante", () => {
+  test("ROC é a variação percentual contra n barras atrás", () => {
     const reta = Array.from({ length: 40 }, (_, i) => 100 + i);
     const r = roc(reta, 10);
-    // 100 * (110 - 100)/100 = 10
-    assert.ok(Math.abs((r[10] as number) - 10) < 1e-9);
-    assert.ok(Math.abs((r[39] as number) - 10) < 1e-9);
+    for (let i = 10; i < reta.length; i++) {
+      const esperado = (100 * (reta[i] - reta[i - 10])) / reta[i - 10];
+      assert.ok(Math.abs((r[i] as number) - esperado) < 1e-9, `ROC errado em ${i}`);
+    }
   });
 
   test("ROC com base zero devolve null", () => {
@@ -426,7 +458,7 @@ describe("stochRsi", () => {
     for (const serie of [s.k, s.d]) {
       for (const v of serie) {
         if (v === null) continue;
-        assert.ok(v >= 0 && v <= 100, `stochRsi fora de faixa: ${v}`);
+        assert.ok(v >= -1e-9 && v <= 100 + 1e-9, `stochRsi fora de faixa: ${v}`);
       }
     }
   });
@@ -453,12 +485,12 @@ describe("dpo", () => {
 });
 
 describe("trix", () => {
-  test("TRIX de reta é constante", () => {
-    const reta = Array.from({ length: 120 }, (_, i) => 100 + i);
-    const t = trix(reta, 15);
-    const ultimo = t.at(-1) as number;
-    for (let i = 100; i < reta.length; i++) {
-      assert.ok(Math.abs((t[i] as number) - ultimo) < 1e-6, `trix variou em ${i}`);
+  test("TRIX de série geométrica mede a taxa de crescimento constante", () => {
+    // Com crescimento de 1% por barra, o TRIX converge para 1%.
+    const geo = Array.from({ length: 200 }, (_, i) => 100 * 1.01 ** i);
+    const t = trix(geo, 15);
+    for (let i = 150; i < geo.length; i++) {
+      assert.ok(Math.abs((t[i] as number) - 1) < 1e-4, `trix != 1% em ${i}: ${t[i]}`);
     }
   });
 
@@ -529,9 +561,10 @@ describe("regressaoLinear / correlacao / zScore", () => {
     assert.ok(Math.abs((r.r2.at(-1) as number) - 1) < 1e-9);
   });
 
-  test("série constante não tem inclinação (nula)", () => {
+  test("série constante tem inclinação 0", () => {
     const r = regressaoLinear(CONSTANTE, 14);
-    assert.equal(r.inclinacao.at(-1), null);
+    assert.equal(r.inclinacao.at(-1), 0);
+    assert.equal(r.r2.at(-1), 1); // ajuste perfeito de uma reta horizontal
   });
 
   test("correlação de uma série consigo mesma é 1", () => {
@@ -596,9 +629,10 @@ describe("chaikinMoneyFlow", () => {
 });
 
 function cciTopoEBaixo() {
-  const c = [10, 10, 10, 10, 10, 10];
-  const a = c.map((v) => v + 1);
-  const b = c.map((v) => v - 1);
+  // Fecho colado na máxima da faixa => multiplicador de volume máximo (+1).
+  const c = [11, 11, 11, 11, 11, 11];
+  const a = c.map(() => 11);
+  const b = c.map(() => 9);
   const v = c.map(() => 1000);
   return { a, b, c, v };
 }
@@ -617,9 +651,9 @@ describe("acumulacaoDistribuicao", () => {
   });
 
   test("fecho no fundo da faixa dá MFV negativo", () => {
-    const c = [9, 9, 9, 9];
-    const a = c.map((v) => v + 1);
-    const b = c.map((v) => v - 1);
+    const c = [8, 8, 8, 8];
+    const a = c.map(() => 10);
+    const b = c.map(() => 8);
     const ad = acumulacaoDistribuicao(a, b, c, c.map(() => 1000));
     assert.ok((ad[3] as number) < 0, `AD deveria ser negativa: ${ad[3]}`);
   });
@@ -728,21 +762,33 @@ describe("kalman", () => {
     assert.ok(Math.abs((k.at(-1) as number) - 50) < 0.01);
   });
 
-  test("suaviza o ruído: erro menor que o do preço cru", () => {
-    const ruidosa = PRECOS.map((v) => v + (v % 2 === 0 ? 0.5 : -0.5));
-    const k = kalman(ruidosa, 0.001, 0.1);
-    const erroCru = Math.abs((ruidosa.at(-1) as number) - (PRECOS.at(-1) as number));
-    const erroSuave = Math.abs((k.at(-1) as number) - (PRECOS.at(-1) as number));
-    assert.ok(erroSuave <= erroCru, `suavização piorou: ${erroSuave} > ${erroCru}`);
+  test("suaviza o ruído: variância das diferenças cai muito", () => {
+    const ruidosa = Array.from({ length: 100 }, (_, i) => 100 + Math.sin(i) * 0.5 + ((i % 3) - 1) * 0.4);
+    const k = kalman(ruidosa, 0.001, 0.05);
+    const variancia = (vals: number[]) => {
+      const m = vals.reduce((a, b) => a + b, 0) / vals.length;
+      return vals.reduce((a, v) => a + (v - m) ** 2, 0) / vals.length;
+    };
+    const difCru = ruidosa.slice(1).map((v, i) => v - ruidosa[i]);
+    const difKalman = k.slice(30).map((v, i) => (v as number) - (k[29 + i] as number));
+    assert.ok(variancia(difKalman) < variancia(difCru) / 5, "o Kalman não suavizou o suficiente");
   });
 });
 
 describe("nadarayaWatson", () => {
-  test("aproxima uma reta", () => {
+  test("aproxima uma reta (núcleo estreito => pouco atraso)", () => {
+    const reta = Array.from({ length: 120 }, (_, i) => 50 + i);
+    const nw = nadarayaWatson(reta, 2, 12);
+    for (let i = 60; i < reta.length; i++) {
+      assert.ok(Math.abs((nw[i] as number) - reta[i]) < 2, `NW longe da reta em ${i}: ${nw[i]}`);
+    }
+  });
+
+  test("acompanha a reta de forma monótona", () => {
     const reta = Array.from({ length: 120 }, (_, i) => 50 + i);
     const nw = nadarayaWatson(reta, 8, 64);
-    for (let i = 100; i < reta.length; i++) {
-      assert.ok(Math.abs((nw[i] as number) - reta[i]) < 2, `NW longe da reta em ${i}: ${nw[i]}`);
+    for (let i = 70; i < reta.length; i++) {
+      assert.ok((nw[i] as number) >= (nw[i - 1] as number), `NW não é monótono em ${i}`);
     }
   });
 

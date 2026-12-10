@@ -1,8 +1,44 @@
 /**
  * Camada de desenho do motor Chartix — conjunto completo.
- * Cada ferramenta declara quantos pontos precisa (1, 2, 3 ou livre).
+ * Cada ferramenta declara quantos pontos precisa (1, 2, 3, 5 ou livre).
  * Render em canvas puro, sem biblioteca de terceiros.
+ *
+ * Ferramentas de paridade com o TradingView (22 medidas) implementadas aqui:
+ *   Ray, HorzRay, HorzLine, TrendLine, ParallelChannel, FibRetracement,
+ *   TrendBasedFibExtension, VertLine, PriceRange, RiskRewardLong,
+ *   RiskRewardShort, Arrow, DateRange, BezierQuadro, Rectangle, Ellipse,
+ *   FixedRangeVolumeProfile, GannFan, RegressionTrend, RotatedRectangle,
+ *   ElliottImpulse, ElliottCorrection.
+ *
+ * A matemática pura mora em `draw-extras.ts` (sem DOM, testável em Node).
+ * Rótulos e textos em PT-BR.
  */
+
+import {
+  bezierQuadratica,
+  distanciaPolyline,
+  distanciaSegmento,
+  distribuirVolume,
+  formatarData,
+  formatarPreco,
+  niveisFibCanal,
+  pontoNoPoligono,
+  precoNaRegressao,
+  raiosGann,
+  regressaoPreco,
+  retanguloRotacionado,
+  type AmostraSerie,
+  type Ponto2D,
+  type ProvedorSerie,
+} from "./draw-extras";
+
+export {
+  CATALOGO_FERRAMENTAS,
+  FERRAMENTAS_NOVAS,
+  IDS_FERRAMENTAS_NOVAS,
+  rotuloFerramenta,
+  type ItemFerramenta,
+} from "./draw-extras";
 
 export type Tool =
   | "none"
@@ -24,7 +60,21 @@ export type Tool =
   | "measure"
   | "pos"
   | "brush"
-  | "eraser";
+  | "eraser"
+  /* --- ferramentas novas (paridade com o TradingView) --- */
+  | "prange"
+  | "daterange"
+  | "rrlong"
+  | "rrshort"
+  | "regressao"
+  | "vprofile"
+  | "gannfan"
+  | "fibchan"
+  | "fibtime"
+  | "rotrect"
+  | "bezier"
+  | "elliott"
+  | "ellcorr";
 
 export interface Pt {
   t: number;
@@ -39,6 +89,10 @@ export interface Estilo {
   direita?: boolean;
   esquerda?: boolean;
   preenchida?: boolean;
+  /** nº de faixas do perfil de volume (padrão 12) */
+  faixas?: number;
+  /** mostra rótulos/legendas junto ao desenho */
+  rotulo?: boolean;
 }
 
 export interface Shape {
@@ -67,7 +121,16 @@ const PONTOS: Record<Exclude<Tool, "none">, number> = {
   channel: 3, pitchfork: 3, triangle: 3,
   rect: 2, ellipse: 2, fib: 2, fibext: 2, arrow: 2,
   text: 1, measure: 2, pos: 3, brush: -1, eraser: 1,
+  /* --- ferramentas novas --- */
+  prange: 2, daterange: 2, rrlong: 3, rrshort: 3,
+  regressao: 2, vprofile: 2,
+  gannfan: 2, fibchan: 3, fibtime: 2,
+  rotrect: 3, bezier: 3,
+  elliott: 5, ellcorr: 3,
 };
+
+/** todas as ferramentas que podem virar um Shape (para validar a persistência) */
+const FERRAMENTAS_VALIDAS = new Set<string>(Object.keys(PONTOS));
 
 const FIB = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
 const FIBEXT = [0, 0.618, 1, 1.618, 2.618];
@@ -87,6 +150,18 @@ export class Drawings {
   private refazerPilha: Shape[][] = [];
   private undoStack: Shape[][] = [];
   onChange?: () => void;
+  /**
+   * Provedor de amostras (tempo, preço, volume) usado apenas pelo perfil de
+   * volume de faixa fixa. É injetado por quem tem os dados do gráfico; sem ele
+   * a ferramenta desenha a faixa, mas não inventa barras de volume.
+   */
+  private provedorSerie: ProvedorSerie | null = null;
+
+  /** injeta o provedor de série (ex.: (t0, t1) => velas do intervalo) */
+  setSerieProvedor(fn: ProvedorSerie | null) {
+    this.provedorSerie = fn;
+    this.onChange?.();
+  }
 
   static pontos(t: Exclude<Tool, "none">): number {
     return PONTOS[t] ?? 2;
@@ -349,7 +424,7 @@ export class Drawings {
     try {
       const d = JSON.parse(raw) as { shapes: Shape[]; seq?: number };
       if (Array.isArray(d.shapes)) {
-        this.shapes = d.shapes.filter((s) => s && Array.isArray(s.pts) && s.pts.length > 0);
+        this.shapes = d.shapes.filter((s) => s && Array.isArray(s.pts) && s.pts.length > 0 && FERRAMENTAS_VALIDAS.has(s.tool));
         seq = Math.max(seq, d.seq ?? 0, ...this.shapes.map((s) => s.id + 1), 1);
       }
     } catch {
@@ -378,6 +453,11 @@ export class Drawings {
         if (xv !== null && Math.abs(xv - x) < 60 && Math.abs(yv - y) < 14) return s.id;
         continue;
       }
+      const preciso = this.hitNovo(s, x, y, g);
+      if (preciso !== null) {
+        if (preciso) return s.id;
+        continue;
+      }
       const xs = s.pts.map((p) => g.xOfTime(p.t)).filter((v): v is number => v !== null);
       if (!xs.length) continue;
       const ys = s.pts.map((p) => g.yOfPrice(p.p));
@@ -387,6 +467,122 @@ export class Drawings {
       ) return s.id;
     }
     return null;
+  }
+
+  /**
+   * Teste de acerto preciso das ferramentas novas: usa a geometria real
+   * (distância até a curva/polilinha/linha) em vez da caixa envolvente.
+   * Devolve null quando a ferramenta não tem teste próprio.
+   */
+  private hitNovo(s: Shape, x: number, y: number, g: Geo): boolean | null {
+    const px = s.pts.map((p) => g.xOfTime(p.t));
+    const py = s.pts.map((p) => g.yOfPrice(p.p));
+    const tela = (i: number): Ponto2D | null => (px[i] === null ? null : { x: px[i] as number, y: py[i] });
+
+    switch (s.tool) {
+      case "prange": {
+        const a = tela(0), b = tela(1);
+        if (!a || !b) return null;
+        const topo = Math.min(a.y, b.y);
+        const base = Math.max(a.y, b.y);
+        return y >= topo - 4 && y <= base + 4;
+      }
+
+      case "daterange": {
+        const a = tela(0), b = tela(1);
+        if (!a || !b) return null;
+        const esq = Math.min(a.x, b.x);
+        const dir = Math.max(a.x, b.x);
+        return x >= esq - 4 && x <= dir + 4;
+      }
+
+      case "bezier": {
+        const a = tela(0), c = tela(1), d = tela(2);
+        if (!a || !c || !d) return null;
+        return distanciaPolyline(bezierQuadratica(a, c, d, 40), x, y) < 7;
+      }
+
+      case "elliott":
+      case "ellcorr": {
+        const pts = s.pts.map((_, i) => tela(i)).filter((p): p is Ponto2D => p !== null);
+        if (pts.length < 2) return null;
+        return distanciaPolyline(pts, x, y) < 7;
+      }
+
+      case "fibtime": {
+        const a = tela(0), b = tela(1);
+        if (!a || !b) return null;
+        const t0 = Math.min(s.pts[0].t, s.pts[1].t);
+        const t1 = Math.max(s.pts[0].t, s.pts[1].t);
+        return FIB.some((lv) => {
+          const t = t0 + (t1 - t0) * lv;
+          const xv = g.xOfTime(t);
+          return xv !== null && Math.abs(xv - x) < 6;
+        });
+      }
+
+      case "fibchan": {
+        const a = tela(0), b = tela(1), c = tela(2);
+        if (!a || !b || !c) return null;
+        return niveisFibCanal(a, b, c, FIB).some(
+          (n) => distanciaSegmento(x, y, n.ax, n.ay, n.bx, n.by) < 6,
+        );
+      }
+
+      case "gannfan": {
+        const a = tela(0), b = tela(1);
+        if (!a || !b) return null;
+        const raios = raiosGann(s.pts[0], s.pts[1]);
+        if (!raios.length) return null;
+        const tFim = g.timeAtX(g.plotW);
+        return raios.some((r) => {
+          const pFim = s.pts[0].p + r.inclinacao * (tFim - s.pts[0].t);
+          const yFim = g.yOfPrice(pFim);
+          return distanciaSegmento(x, y, a.x, a.y, g.plotW, yFim) < 6;
+        });
+      }
+
+      case "rotrect": {
+        const a = tela(0), b = tela(1), c = tela(2);
+        if (!a || !b || !c) return null;
+        const cantos = retanguloRotacionado(a, b, c);
+        if (pontoNoPoligono(cantos, x, y)) return true;
+        return distanciaPolyline([...cantos, cantos[0]], x, y) < 6;
+      }
+
+      case "regressao": {
+        if (s.pts.length < 2) return null;
+        const r = regressaoPreco(s.pts);
+        if (!r) return null;
+        const t0 = s.pts[0].t;
+        const t1 = s.pts[s.pts.length - 1].t;
+        const x0 = px[0] as number;
+        const x1 = px[s.pts.length - 1] as number;
+        const y0 = g.yOfPrice(precoNaRegressao(r, t0));
+        const y1 = g.yOfPrice(precoNaRegressao(r, t1));
+        return distanciaSegmento(x, y, x0, y0, x1, y1) < 7;
+      }
+
+      case "vprofile": {
+        const a = tela(0), b = tela(1);
+        if (!a || !b) return null;
+        const topo = Math.min(a.y, b.y);
+        const base = Math.max(a.y, b.y);
+        const esq = Math.min(a.x, b.x);
+        const dir = Math.max(a.x, b.x);
+        return x >= esq - 4 && x <= dir + 4 && y >= topo - 4 && y <= base + 4;
+      }
+
+      case "rrlong":
+      case "rrshort": {
+        const pts = s.pts.map((_, i) => tela(i)).filter((p): p is Ponto2D => p !== null);
+        if (pts.length < 3) return null;
+        return distanciaPolyline(pts, x, y) < 8;
+      }
+
+      default:
+        return null;
+    }
   }
 
   /* ---------------- desenho ---------------- */

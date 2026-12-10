@@ -9,22 +9,28 @@ import Base from "../layouts/Base.astro";
   <section class="section hero" style="--h: 1">
     <div class="wrap hero-grid">
       <div class="hero-copy">
-        <span class="eyebrow"><span class="dot"></span>Canvas próprio · WebSocket Binance · Banco na borda</span>
-        <h1>Gráfico de verdade, rodando <span class="hl">no seu navegador</span>.</h1>
+        <span class="eyebrow"><span class="dot"></span>Candles em tempo real · Motor gráfico próprio · Sem servidor</span>
+        <h1>Análise técnica em tempo real, <span class="hl">no seu navegador</span>.</h1>
         <p class="lede">
-          Um terminal que abre candles, indicadores e tempo real direto no navegador — com motor
-          gráfico em canvas próprio. O código mora no GitHub; a Cloudflare publica em 300+ cidades.
-          Não há máquina sua para manter, nem fatura de hospedagem.
+          O terminal desenha candles, indicadores e ferramentas de análise no seu próprio navegador,
+          com preço chegando em tempo real. O código está no GitHub e a Cloudflare distribui o site
+          globalmente: sem servidor para manter e sem custo de hospedagem.
         </p>
         <div class="hero-actions">
           <a class="btn btn-primary" href="/chart">Abrir o terminal</a>
-          <a class="btn btn-ghost" href="#capacidades">Ver recursos medidos</a>
+          <a class="btn btn-ghost" href="#capacidades">Ver o que já funciona</a>
         </div>
         <p class="hero-note">
           Dados públicos da Binance, buscados pelo seu navegador: <code>api.binance.com</code>.
           Hoje: cripto. B3, ações e derivados entram assim que houver fonte confiável e em tempo real.
         </p>
       </div>
+
+      <figure class="hero-shot">
+        <img src="/img/terminal.png" width="1600" height="1000" loading="lazy" decoding="async"
+             alt="Terminal do Chartix em execução: candles de BTCUSDT em 1 hora, médias EMA 20 e 50, painel de RSI, tabela de RSI multi-timeframe e barra de ferramentas." />
+        <figcaption>Terminal em execução — BTCUSDT 1h, com RSI multi-timeframe e ferramentas de desenho.</figcaption>
+      </figure>
 
       <div class="live-card" aria-label="Cotação ao vivo do BTCUSDT">
         <div class="live-head">
@@ -39,8 +45,8 @@ import Base from "../layouts/Base.astro";
         </div>
         <ul class="lc-list">
           <li><span>Motor gráfico</span><b>canvas próprio</b></li>
-          <li><span>Ferramentas</span><b>20</b></li>
-          <li><span>Indicadores</span><b>11</b></li>
+          <li><span>Ferramentas de desenho</span><b>32</b></li>
+          <li><span>Indicadores</span><b>52</b></li>
           <li><span>Gráficos simultâneos</span><b>até 16</b></li>
         </ul>
       </div>

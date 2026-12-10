@@ -56,7 +56,9 @@ export function cruzamentoMedias(parametros: { rapida: number; lenta: number }):
     id: "cruzamento_ema",
     nome: `EMA ${rapida}/${lenta}`,
     sinal(ctx: ContextoEstrategia): Sinal | null {
-      const fechos = ctx.velas.map((v) => v.close);
+      // Descarta qualquer vela posterior ao índice informado.
+      const passado = ctx.velas.slice(0, ctx.indice + 1);
+      const fechos = passado.map((v) => v.close);
       const i = fechos.length - 1;
       if (i < 1) return null;
       const rapidaSerie = ema(fechos, rapida);

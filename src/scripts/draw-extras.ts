@@ -369,4 +369,9 @@ export const CATALOGO_FERRAMENTAS: ItemFerramenta[] = [
 ];
 
 /** conjunto com os ids das ferramentas novas (usado no teste de acerto e na validação) */
-export const IDS_FERRAMENTAS_NOVAS = new Set(FE
+export const IDS_FERRAMENTAS_NOVAS = new Set(FERRAMENTAS_NOVAS.map((f) => f.id));
+
+/** rótulo PT-BR de qualquer ferramenta (antiga ou nova) */
+export function rotuloFerramenta(id: string): string {
+  return CATALOGO_FERRAMENTAS.find((f) => f.id === id)?.rotulo ?? id;
+}

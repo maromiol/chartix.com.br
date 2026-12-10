@@ -6,15 +6,13 @@
  * - os custos de entrada e saída são aplicados no preço de execução;
  * - o resultado traz curva de capital, lista de operações e métricas de risco.
  *
- * Observação de compatibilidade: a entrada e a saída por sinal usam o
- * fechamento da vela do sinal, exatamente como o backtest legado do motor.
- * Uma posição ainda aberta no fim da série não é fechada (o capital final
- * considera apenas as operações encerradas), preservando os números já
- * medidos no projeto.
+ * Compatibilidade: a entrada e a saída por sinal usam o fechamento da vela do
+ * sinal, exatamente como o backtest legado do motor. Uma posição ainda aberta
+ * no fim da série não é fechada (o capital final considera apenas as
+ * operações encerradas), preservando os números já medidos no projeto.
  */
 
-import type { Sinal, StrategyContextoInvalido, VelaEstrategia } from "./estrategias.ts";
-import type { Estrategia } from "./estrategias.ts";
+import type { Sinal, VelaEstrategia, Estrategia } from "./estrategias.ts";
 
 export type { VelaEstrategia } from "./estrategias.ts";
 
@@ -130,21 +128,20 @@ export function rodarBacktest(velas: CandleBacktest[], config: ConfigBacktest): 
   const risco = config.risco ?? {};
   const opcoes = config.metricas ?? {};
 
-  const custoLado =
-    (((custos.taxaPorLado ?? 0) + (custos.slippagePorLado ?? 0)) / 100);
+  const custoLado = (custos.taxaPorLado ?? 0) / 100 + (custos.slippagePorLado ?? 0) / 100;
   const comissao = custos.comissaoFixa ?? 0;
 
   const stopLoss = risco.stopLoss !== undefined ? risco.stopLoss / 100 : null;
   const takeProfit = risco.takeProfit !== undefined ? risco.takeProfit / 100 : null;
   const trailingStop = risco.trailingStop !== undefined ? risco.trailingStop / 100 : null;
-  const expiracao = risco.expiracaoVelas !== undefined && risco.expiracaoVelas > 0
-    ? Math.round(risco.expiracaoVelas)
-    : null;
+  const expiracao =
+    risco.expiracaoVelas !== undefined && risco.expiracaoVelas > 0
+      ? Math.round(risco.expiracaoVelas)
+      : null;
 
   const sinais = gerarSinais(velas, config.estrategia);
 
   let capital = capitalInicial;
-  let pico = capital;
   let posicao: PosicaoAberta | null = null;
   const operacoes: Operacao[] = [];
   const curva: PontoCurva[] = [];
@@ -182,7 +179,6 @@ export function rodarBacktest(velas: CandleBacktest[], config: ConfigBacktest): 
         const precoSaida = precoReferenciaSaida * (1 - custoLado);
         const retorno = precoSaida / posicao.precoEntrada - 1;
         capital = capital * (1 + retorno) - comissao;
-        pico = Math.max(pico, capital);
         operacoes.push({
           indiceEntrada: posicao.indiceEntrada,
           indiceSaida: i,
@@ -203,12 +199,11 @@ export function rodarBacktest(velas: CandleBacktest[], config: ConfigBacktest): 
     }
 
     if (!posicao && sinal === "compra") {
-      const precoEntrada = vela.close * (1 + custoLado);
       posicao = {
         indiceEntrada: i,
         tempoEntrada: vela.time,
         precoReferenciaEntrada: vela.close,
-        precoEntrada,
+        precoEntrada: vela.close * (1 + custoLado),
         maiorPreco: vela.high,
         velasAbertas: 0,
       };
@@ -282,8 +277,7 @@ function calcularMetricas(
 function calcularSharpe(retornos: number[], periodosPorAno: number, taxaLivreRisco: number): number {
   if (retornos.length < 2) return 0;
   const media = retornos.reduce((a, r) => a + r, 0) / retornos.length;
-  const variancia =
-    retornos.reduce((a, r) => a + (r - media) ** 2, 0) / (retornos.length - 1);
+  const variancia = retornos.reduce((a, r) => a + (r - media) ** 2, 0) / (retornos.length - 1);
   const desvio = Math.sqrt(variancia);
   if (desvio === 0) return 0;
   return ((media - taxaLivreRisco) / desvio) * Math.sqrt(periodosPorAno);
@@ -293,8 +287,7 @@ function calcularSortino(retornos: number[], periodosPorAno: number, taxaLivreRi
   if (retornos.length < 2) return 0;
   const media = retornos.reduce((a, r) => a + r, 0) / retornos.length;
   const desvios = retornos.map((r) => Math.min(0, r));
-  const variancia =
-    desvios.reduce((a, r) => a + r * r, 0) / retornos.length;
+  const variancia = desvios.reduce((a, r) => a + r * r, 0) / retornos.length;
   const desvio = Math.sqrt(variancia);
   if (desvio === 0) return 0;
   return ((media - taxaLivreRisco) / desvio) * Math.sqrt(periodosPorAno);

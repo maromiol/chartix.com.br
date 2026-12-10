@@ -12,6 +12,10 @@
  * nada aqui precisa ser integrado automaticamente para não quebrar o build.
  */
 
+// A extensão `.ts` é necessária porque este arquivo é importado tanto pelo
+// bundler do Astro (tsconfig permite `allowImportingTsExtensions`) quanto pelo
+// runner de testes do Node com `--experimental-strip-types`, que não resolve
+// importações sem extensão.
 import { atr, bollinger, ema, rsi, sma, wma } from "./indicadores.ts";
 import type { Serie } from "./indicadores.ts";
 
