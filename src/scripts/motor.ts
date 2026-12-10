@@ -1,6 +1,9 @@
 import { fetchCandles, fetchTicker, fmtPrice, type Candle } from "./market";
 import { ChartEngine } from "./engine";
 import type { Tool } from "./draw";
+import { gruposFerramentas } from "./draw";
+import { rodarBacktest as rodarBacktestModulo } from "./backtest";
+import { cruzamentoMedias as estrategiaCruzamento } from "./estrategias";
 import { rsiNiveis } from "./indicadores";
 import { binance, CacheLocal, analisarCandles, tempoDaFonte, medirAtraso as medirAtrasoServidor } from "./provedores";
 import { decomporTf } from "./market";
@@ -305,105 +308,40 @@ function rodarBacktest() {
   const rapida = Number(cfg.btRapida || 20);
   const lenta = Number(cfg.btLenta || 50);
   const capitalInicial = Number(cfg.btCapital || 10000);
-  const custo = (Number(cfg.btCusto || 0) + Number(cfg.btSlippage || 0)) / 100;
+  const custo = Number(cfg.btCusto || 0);
+  const slippage = Number(cfg.btSlippage || 0);
+  const stop = Number(cfg.btStop || 0);
+  const alvo = Number(cfg.btAlvo || 0);
 
-  const closes = candles.map((c) => c.close);
-  const eR = emaLocal(closes, rapida);
-  const eL = emaLocal(closes, lenta);
-
-  let dentro = false;
-  let entrada = 0;
-  let indiceEntrada = 0;
-  let capital = capitalInicial;
-  let pico = capital;
-  let maxDD = 0;
-  const trades: { entrada: number; saida: number; ret: number; inicio: number; fim: number }[] = [];
-
-  for (let i = 1; i < candles.length; i++) {
-    const ar = eR[i], al = eL[i], br = eR[i - 1], bl = eL[i - 1];
-    if (ar === null || al === null || br === null || bl === null) continue;
-
-    if (!dentro && br <= bl && ar > al) {
-      dentro = true;
-      indiceEntrada = i;
-      entrada = closes[i] * (1 + custo);
-    } else if (dentro && br >= bl && ar < al) {
-      const saida = closes[i] * (1 - custo);
-      const ret = saida / entrada - 1;
-      trades.push({ entrada, saida, ret, inicio: indiceEntrada, fim: i });
-      capital *= 1 + ret;
-      pico = Math.max(pico, capital);
-      maxDD = Math.min(maxDD, capital / pico - 1);
-      dentro = false;
-    }
-  }
-
-  const ganhos = trades.filter((t) => t.ret > 0);
-  const perdas = trades.filter((t) => t.ret <= 0);
-  const somaGanho = ganhos.reduce((a, t) => a + t.ret, 0);
-  const somaPerda = Math.abs(perdas.reduce((a, t) => a + t.ret, 0));
-  const pf = somaPerda ? somaGanho / somaPerda : somaGanho > 0 ? Infinity : 0;
-  const wr = trades.length ? (ganhos.length / trades.length) * 100 : 0;
-  const moeda = (v: number) => v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const pct = (v: number | null) => (v === null || !Number.isFinite(v) ? "—" : `${v.toFixed(2)}`);
-
-  // unidade de risco: 1% do preço de entrada (a estratégia de cruzamento EMA não define stop,
-  // então o R usa uma unidade sintética de 1% — declarado no rodapé do painel)
-  const RISCO_PADRAO = 0.01;
-  const operacoes = trades.map((t, idx) => {
-    // esta estratégia (cruzamento de EMA) é somente comprada
-    const direcao = "long" as const;
-    const riscoPorUnidade = Math.abs(t.entrada) * RISCO_PADRAO;
-    const bruto = t.saida - t.entrada;
-    return {
-      entrada: t.entrada,
-      saida: t.saida,
-      direcao,
-      resultadoR: riscoPorUnidade > 0 ? bruto / riscoPorUnidade : 0,
-      duracaoBarras: Math.max(1, t.fim - t.inicio),
-      inicioPeriodo: t.inicio,
-      fimPeriodo: t.fim + 1,
-      riscoPorUnidade,
-      riscoPercentualPorR: 1,
-    };
+  const serie = candles.map((c) => ({ time: c.time, open: c.open, high: c.high, low: c.low, close: c.close, volume: c.volume }));
+  const resultado = rodarBacktestModulo(serie as never, {
+    capitalInicial,
+    estrategia: estrategiaCruzamento({ rapida, lenta }),
+    custos: { taxaPorLado: custo, slippagePorLado: slippage },
+    risco: {
+      ...(stop > 0 ? { stopLoss: stop } : {}),
+      ...(alvo > 0 ? { takeProfit: alvo } : {}),
+    },
   });
-  const retornos = operacoes.map((o) => o.resultadoR);
-  const curva = curvaDeCapital(operacoes, capitalInicial);
-  const equity = curva.map((p) => p.equity);
-  const dd = drawdownMaximo(equity);
-  const periodosPorAno = ({ "1m": 525600, "3m": 175200, "5m": 105120, "15m": 35040, "30m": 17520, "1h": 8760, "2h": 4380, "4h": 2190, "6h": 1460, "8h": 1095, "12h": 730, "1d": 365, "3d": 121, "1w": 52, "1M": 12 } as Record<string, number>)[tf] ?? 365;
-  const exp = expectancy(retornos);
-  const pay = payoff(retornos);
-  const duracaoMediaBarras = duracaoMedia(operacoes) || 1;
-  const operacoesPorAno = Math.max(1, Math.round(periodosPorAno / duracaoMediaBarras));
-  const sharpeRatio = sharpe(retornos, 0, operacoesPorAno);
-  const sortinoRatio = sortino(retornos, 0, operacoesPorAno);
-  const rec = recoveryFactor(capitalInicial > 0 ? (capital - capitalInicial) / capitalInicial : 0, dd);
-  const exposicao = exposicaoAoMercado(operacoes, Math.max(1, candles.length));
-  const duracao = duracaoMedia(operacoes);
 
-  (window as unknown as { __bt: unknown }).__bt = {
-    trades, operacoes, retornos, pay, exp, sharpeRatio, sortinoRatio, rec, dd, pf, wr, capital, capitalInicial, duracao, operacoesPorAno,
-  };
+  const m = resultado.metricas as unknown as Record<string, number>;
+  const moeda = (v: number) => v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const pct = (v: number) => `${(v * 100).toFixed(2)}%`;
 
   box.innerHTML = `
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px">
-      <div><b>${trades.length}</b><br>operações</div>
-      <div><b>${wr.toFixed(1)}%</b><br>acertos</div>
-      <div><b>${moeda(capital)}</b><br>capital final</div>
-      <div><b>${(((capital / capitalInicial) - 1) * 100).toFixed(2)}%</b><br>retorno</div>
-      <div><b>${(dd * 100).toFixed(2)}%</b><br>drawdown máx.</div>
-      <div><b>${Number.isFinite(pf) ? pf.toFixed(2) : "∞"}</b><br>profit factor</div>
-      <div><b>${pct(exp)}</b><br>expectativa (R)</div>
-      <div><b>${pct(pay)}</b><br>payoff</div>
-      <div><b>${pct(sharpeRatio)}</b><br>Sharpe anualizado</div>
-      <div><b>${pct(sortinoRatio)}</b><br>Sortino anualizado</div>
-      <div><b>${pct(rec)}</b><br>recovery factor</div>
-      <div><b>${(exposicao * 100).toFixed(1)}%</b><br>exposição</div>
-      <div><b>${duracao.toFixed(1)}</b><br>duração média (barras)</div>
+      <div><b>${resultado.operacoes.length}</b><br>operações</div>
+      <div><b>${(m.taxaAcerto ?? 0).toFixed(1)}%</b><br>acertos</div>
+      <div><b>${moeda(m.capitalFinal ?? capitalInicial)}</b><br>capital final</div>
+      <div><b>${pct(m.retornoTotal ?? 0)}</b><br>retorno</div>
+      <div><b>${pct(m.drawdownMaximo ?? 0)}</b><br>drawdown máx.</div>
+      <div><b>${(m.profitFactor ?? 0).toFixed(2)}</b><br>profit factor</div>
+      <div><b>${(m.sharpe ?? 0).toFixed(2)}</b><br>Sharpe</div>
+      <div><b>${(m.sortino ?? 0).toFixed(2)}</b><br>Sortino</div>
+      <div><b>${(m.expectancy ?? 0).toFixed(3)}</b><br>expectativa</div>
+      <div><b>${(m.payoff ?? 0).toFixed(2)}</b><br>payoff</div>
     </div>
-    <div style="margin-top:8px">EMA ${rapida}/${lenta} · custo ${Number(cfg.btCusto).toFixed(2)}% + slippage ${Number(cfg.btSlippage).toFixed(2)}% por lado · capital inicial ${moeda(capitalInicial)} · R = 1% de risco por operação (unidade sintética: esta estratégia não define stop) · ${operacoesPorAno} operações/ano na anualização</div>
-  `;
+    <div style="margin-top:8px">EMA ${rapida}/${lenta} · custo ${custo.toFixed(2)}% + slippage ${slippage.toFixed(2)}% por lado · capital inicial ${moeda(capitalInicial)}${stop > 0 ? ` · stop ${stop}%` : ""}${alvo > 0 ? ` · alvo ${alvo}%` : ""}</div>`;
 }
 
 
@@ -506,6 +444,7 @@ function coletarConfig(): Record<string, string | number | boolean> {
     dir: c("cfg-dir"), esq: c("cfg-esq"), keep: c("cfg-keep"), preenchida: c("cfg-preenchida"),
     btRapida: Number(v("bt-rapida") || 20), btLenta: Number(v("bt-lenta") || 50),
     btCapital: Number(v("bt-capital") || 10000), btCusto: Number(v("bt-custo") || 0.05),
+    btStop: Number(v("bt-stop") || 0), btAlvo: Number(v("bt-alvo") || 0),
     btSlippage: Number(v("bt-slippage") || 0.02),
   };
 }
@@ -593,7 +532,7 @@ function aplicarConfig() {
     ["cfg-opacidade", "opacidade"], ["cfg-alvo", "alvo"], ["cfg-magnet", "magnet"],
     ["cfg-dir", "dir"], ["cfg-esq", "esq"], ["cfg-keep", "keep"], ["cfg-preenchida", "preenchida"],
     ["bt-rapida", "btRapida"], ["bt-lenta", "btLenta"], ["bt-capital", "btCapital"],
-    ["bt-custo", "btCusto"], ["bt-slippage", "btSlippage"],
+    ["bt-custo", "btCusto"], ["bt-slippage", "btSlippage"], ["bt-stop", "btStop"], ["bt-alvo", "btAlvo"],
   ];
   for (const [id, chave] of pares) set(id, cfg[chave]);
   const tfsSalvos = typeof cfg.tfs === "string" && cfg.tfs ? cfg.tfs.split(",") : TFS_PADRAO;
@@ -1052,63 +991,8 @@ function montarGrade(n: number, cols?: number, rows?: number) {
 }
 
 /* ---------------- barra de ferramentas por grupos (padrão TV) ---------------- */
-const GRUPOS_FERRAMENTAS: { nome: string; itens: { id: string; rotulo: string }[] }[] = [
-  { nome: "Cursores", itens: [{ id: "none", rotulo: "Cursor" }, { id: "cross", rotulo: "Cruz" }] },
-  {
-    nome: "Ferramentas de tendência",
-    itens: [
-      { id: "trend", rotulo: "Linha de tendência" },
-      { id: "ray", rotulo: "Raio" },
-      { id: "hray", rotulo: "Raio horizontal" },
-      { id: "hline", rotulo: "Linha horizontal" },
-      { id: "vline", rotulo: "Linha vertical" },
-      { id: "channel", rotulo: "Canal paralelo" },
-    ],
-  },
-  {
-    nome: "Gann e Fibonacci",
-    itens: [
-      { id: "fib", rotulo: "Retração de Fibonacci" },
-      { id: "fibext", rotulo: "Extensão de Fibonacci" },
-    ],
-  },
-  {
-    nome: "Padrões",
-    itens: [
-      { id: "triangle", rotulo: "Triângulo" },
-      { id: "pitchfork", rotulo: "Pitchfork" },
-    ],
-  },
-  {
-    nome: "Previsão e medição",
-    itens: [
-      { id: "pos", rotulo: "Posição (risco/retorno)" },
-      { id: "measure", rotulo: "Medir" },
-      { id: "arrow", rotulo: "Seta" },
-    ],
-  },
-  {
-    nome: "Formas geométricas",
-    itens: [
-      { id: "rect", rotulo: "Retângulo" },
-      { id: "ellipse", rotulo: "Elipse" },
-    ],
-  },
-  {
-    nome: "Anotação",
-    itens: [
-      { id: "text", rotulo: "Texto" },
-      { id: "brush", rotulo: "Pincel" },
-    ],
-  },
-  {
-    nome: "Borracha e modos",
-    itens: [
-      { id: "eraser", rotulo: "Borracha" },
-      { id: "none", rotulo: "Sair do modo de desenho" },
-    ],
-  },
-];
+const GRUPOS_FERRAMENTAS = gruposFerramentas();
+
 
 function selecionarFerramenta(id: string) {
   engine?.setTool(id as Tool);

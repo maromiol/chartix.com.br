@@ -148,6 +148,12 @@ export class ChartEngine {
 
   setData(data: Candle[]) {
     this.data = data;
+    // o perfil de volume e a regressão usam a série real visível
+    this.drawings.setSerieProvedor((t0: number, t1: number) =>
+      this.data
+        .filter((c) => c.time >= t0 && c.time <= t1)
+        .map((c) => ({ t: c.time, p: c.close, v: c.volume })),
+    );
     this.bars = Math.min(data.length, Math.max(40, Math.round(data.length * 0.55)));
     this.offset = Math.max(0, Math.min(data.length - this.bars, this.maxOffset()));
     this.calcularHeikin();
