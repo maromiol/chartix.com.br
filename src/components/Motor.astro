@@ -124,6 +124,20 @@
         <span id="al-status" class="motor-status"></span>
       </div>
       <ul id="al-lista" class="al-lista"></ul>
+      <div class="al-row" style="margin-top:8px">
+        <label>Indicador
+          <select id="ai-indicador">
+            <option value="rsi_nivel">RSI nível</option>
+            <option value="rsi_cruzamento">RSI cruzamento</option>
+            <option value="macd_cruzamento">MACD cruzamento</option>
+            <option value="adx_nivel">ADX nível</option>
+            <option value="atr_nivel">ATR nível</option>
+          </select>
+        </label>
+        <label>Nível <input type="number" id="ai-nivel" value="70" step="any"></label>
+        <button class="m-btn" id="ai-criar">Criar de indicador</button>
+      </div>
+      <ul id="ai-lista" class="al-lista"></ul>
     </div>
 
     <div class="motor-layouts" id="m-layouts-panel" hidden>

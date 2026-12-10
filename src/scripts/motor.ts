@@ -891,6 +891,7 @@ function aplicarVelaAoVivo(c: Candle) {
   const cab = document.getElementById("m-last");
   if (cab) cab.textContent = fmtPrice(c.close);
   verificarAlertas(c.close);
+  avaliarAlertasIndicador(c.close);
   const st = document.getElementById("m-status");
   if (st) st.textContent = `ao vivo · ${new Date(c.time * 1000).toLocaleTimeString("pt-BR")}`;
 }
@@ -1541,6 +1542,8 @@ import { volumeProfile, cumulativeDelta, deltaDeVela } from "./orderflow";
 import { executarScreener } from "./screener";
 import { sharpe, sortino, expectancy, payoff, recoveryFactor, exposicaoAoMercado, duracaoMedia, curvaDeCapital, drawdownMaximo, tamanhoPosicao } from "./gestao-risco";
 import { fonteDeEventos, ordenarEventos, agruparPorDia, diferencaParaEvento } from "./calendario.ts";
+import { avaliarAlertas } from "./alertas-indicador.ts";
+import { rsi, macd } from "./indicadores.ts";
 
 function seloQualidade() {
   if (!candles.length) return "";
@@ -1762,6 +1765,128 @@ function ligarCalendario() {
 }
 
 
+
+/* ---------------- alertas de indicador ---------------- */
+type AlertaIndicadorUI = {
+  id: string;
+  simbolo: string;
+  tipo: string;
+  nivel: number | null;
+  disparado_em: number | null;
+  ativo: number;
+};
+
+let alertasIndicador: AlertaIndicadorUI[] = [];
+
+async function carregarAlertasIndicador() {
+  const ul = document.getElementById("ai-lista");
+  if (!ul) return;
+  try {
+    const r = await fetch("/api/alertas-indicador");
+    if (!r.ok) {
+      ul.innerHTML = "<li><span>endpoint indisponível</span></li>";
+      return;
+    }
+    const d = (await r.json()) as { itens?: AlertaIndicadorUI[] };
+    alertasIndicador = d.itens || [];
+    ul.innerHTML = "";
+    for (const a of alertasIndicador) {
+      const li = document.createElement("li");
+      li.innerHTML = `<span>${a.simbolo} · ${a.tipo}${a.nivel !== null ? ` ${a.nivel}` : ""}${a.disparado_em ? " ✅" : ""}</span>`;
+      const bt = document.createElement("button");
+      bt.textContent = "remover";
+      bt.addEventListener("click", async () => {
+        await fetch(`/api/alertas-indicador?id=${encodeURIComponent(a.id)}`, { method: "DELETE" }).catch(() => {});
+        void carregarAlertasIndicador();
+      });
+      li.appendChild(bt);
+      ul.appendChild(li);
+    }
+    if (!alertasIndicador.length) ul.innerHTML = "<li><span>nenhum alerta de indicador</span></li>";
+  } catch {
+    ul.innerHTML = "<li><span>sem conexão</span></li>";
+  }
+}
+
+async function criarAlertaIndicador() {
+  const tipo = (document.getElementById("ai-indicador") as HTMLSelectElement | null)?.value || "rsi_nivel";
+  const nivel = Number((document.getElementById("ai-nivel") as HTMLInputElement | null)?.value || 0);
+  const st = document.getElementById("al-status");
+  try {
+    const r = await fetch("/api/alertas-indicador", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ simbolo: symbol, tipo, nivel }),
+    });
+    const d = (await r.json()) as { ok?: boolean; erro?: string };
+    if (st) st.textContent = d.ok ? "alerta de indicador criado" : d.erro || "falhou";
+    void carregarAlertasIndicador();
+  } catch {
+    if (st) st.textContent = "sem conexão";
+  }
+}
+
+function avaliarAlertasIndicador(preco: number) {
+  if (!alertasIndicador.length || candles.length < 30) return;
+  const fechos = candles.map((c) => c.close);
+  const serieRsi = rsi(fechos, 14);
+  const serieMacd = macd(fechos, 12, 26, 9);
+  const valores: Record<string, { atual: number; anterior: number }> = {};
+  const rsiAtual = serieRsi.at(-1);
+  const rsiAnterior = serieRsi.at(-2);
+  if (rsiAtual !== null && rsiAtual !== undefined && rsiAnterior !== null && rsiAnterior !== undefined) {
+    valores.rsi = { atual: rsiAtual, anterior: rsiAnterior };
+  }
+  const macdAtual = serieMacd.linha.at(-1);
+  const macdAnterior = serieMacd.linha.at(-2);
+  const sinalAtual = serieMacd.sinal.at(-1);
+  const sinalAnterior = serieMacd.sinal.at(-2);
+  if (macdAtual !== null && macdAtual !== undefined && macdAnterior !== null && macdAnterior !== undefined && sinalAtual !== null && sinalAtual !== undefined && sinalAnterior !== null && sinalAnterior !== undefined) {
+    valores.macd = { atual: macdAtual - sinalAtual, anterior: macdAnterior - sinalAnterior };
+  }
+  if (!Object.keys(valores).length) return;
+
+  const contexto = { preco, valores, linhas: {} };
+  for (const a of alertasIndicador) {
+    if (a.disparado_em || a.simbolo !== symbol) continue;
+    const disparados = avaliarAlertas(
+      [
+        {
+          id: a.id,
+          simbolo: a.simbolo,
+          tipo: a.tipo,
+          indicador: a.tipo.startsWith("macd") ? "macd" : a.tipo.startsWith("adx") ? "adx" : a.tipo.startsWith("atr") ? "atr" : "rsi",
+          nivel: a.nivel,
+          condicao: a.tipo.includes("cruzamento") ? "cruzamento" : "acima",
+          direcao: "acima",
+          estado: "armado",
+          historico: [],
+        } as never,
+      ],
+      contexto as never,
+    );
+    for (const d of disparados) {
+      a.disparado_em = Date.now();
+      void fetch("/api/alertas-indicador", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ id: a.id }),
+      }).catch(() => {});
+      const st = document.getElementById("al-status");
+      if (st) st.textContent = `disparou: ${d.descricao}`;
+      if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+        new Notification(`Chartix: ${a.simbolo}`, { body: d.descricao });
+      }
+    }
+  }
+  if (alertasIndicador.some((a) => a.disparado_em)) void carregarAlertasIndicador();
+}
+
+function ligarAlertasIndicador() {
+  document.getElementById("ai-criar")?.addEventListener("click", () => void criarAlertaIndicador());
+}
+
+
 if (canvas) {
   engine = new ChartEngine(canvas, { volume: true });
   engine.drawings.onToolChange = (t) => {
@@ -1805,6 +1930,7 @@ if (canvas) {
   ligarMtf();
   ligarPainelRisco();
   ligarCalendario();
+  ligarAlertasIndicador();
   ligarSync();
   renderTfBar();
   ligarLateral();
