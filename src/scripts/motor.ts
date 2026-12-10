@@ -1716,7 +1716,15 @@ async function carregarCalendario() {
       buscar: async () => {
         const r = await fetch("/api/calendario");
         const corpo = await r.text();
-        return { ok: r.ok, status: r.status, text: async () => corpo } as never;
+        // o proxy pode devolver o array puro ou { erro, eventos }
+        let lista: unknown[] = [];
+        try {
+          const j = JSON.parse(corpo) as unknown;
+          lista = Array.isArray(j) ? j : (((j as { eventos?: unknown[] }).eventos) ?? []);
+        } catch {
+          lista = [];
+        }
+        return { ok: true, status: 200, text: async () => JSON.stringify(lista) } as never;
       },
     });
     const eventos = ordenarEventos(resultado.eventos || []);
