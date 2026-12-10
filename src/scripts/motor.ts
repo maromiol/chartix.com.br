@@ -12,15 +12,21 @@ let symbol = "BTCUSDT";
 let tf = "1h";
 let emaOn = true;
 let candles: Candle[] = [];
+let loadSeq = 0;
 
-function chaveDesenho() {
-  return `desenho:${symbol}:${tf}`;
+function chaveDesenho(sym = symbol, tfs = tf) {
+  return `desenho:${sym}:${tfs}`;
 }
 
-async function carregarDesenhos(): Promise<string | null> {
-  const local = localStorage.getItem(chaveDesenho());
+async function carregarDesenhos(sym = symbol, tfs = tf): Promise<string | null> {
+  let local: string | null = null;
   try {
-    const r = await fetch(`/api/state?chave=${encodeURIComponent(chaveDesenho())}`);
+    local = localStorage.getItem(chaveDesenho(sym, tfs));
+  } catch {
+    /* modo privado */
+  }
+  try {
+    const r = await fetch(`/api/state?chave=${encodeURIComponent(chaveDesenho(sym, tfs))}`);
     if (r.ok) {
       const d = (await r.json()) as { valor?: string | null };
       if (d.valor) return d.valor;
@@ -64,17 +70,27 @@ function applyEma() {
 
 async function load() {
   if (!engine) return;
-  setStatus(`carregando ${symbol} ${tf}…`);
+  const seq = ++loadSeq;
+  const sym = symbol;
+  const tfs = tf;
+  setStatus(`carregando ${sym} ${tfs}…`);
   try {
-    candles = await fetchCandles(symbol, tf as never, 500);
+    const novos = await fetchCandles(sym, tfs as never, 500);
+    if (seq !== loadSeq) return;
+    candles = novos;
     engine.setData(candles);
-    engine.loadDrawings(await carregarDesenhos());
+    const desenhos = await carregarDesenhos(sym, tfs);
+    if (seq !== loadSeq) return;
+    engine.loadDrawings(desenhos);
     aplicarConfig();
+    abrirStream();
     engine.reset();
-    const t = await fetchTicker(symbol);
+    const t = await fetchTicker(sym);
+    if (seq !== loadSeq) return;
     if (priceEl) priceEl.textContent = `US$ ${fmtPrice(t.last)}`;
-    setStatus(`${symbol} · ${tf} · ${candles.length} candles`);
+    setStatus(`${sym} · ${tfs} · ${candles.length} candles`);
   } catch (err) {
+    if (seq !== loadSeq) return;
     setStatus("fonte indisponível — sem dado estimado");
     console.warn("[motor] falha ao carregar:", err);
   }
@@ -164,10 +180,15 @@ function isoLocal(ts: number) {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
+function limitarIndiceReplay(idx: number): number {
+  const max = engine ? engine.total - 1 : 0;
+  return Math.max(0, Math.min(max, idx));
+}
+
 function iniciarReplay() {
   if (!engine || !candles.length) return;
   replayOn = true;
-  replayIdx = Math.max(10, Math.floor(candles.length * 0.55));
+  replayIdx = limitarIndiceReplay(Math.max(10, Math.floor(candles.length * 0.55)));
   engine.setReplay(replayIdx);
   const bar = document.getElementById("m-replay-bar");
   if (bar) bar.hidden = false;
@@ -188,14 +209,14 @@ function aplicarData() {
   if (!input?.value) return;
   const ts = Math.floor(new Date(input.value).getTime() / 1000);
   const idx = engine.indiceDeTempo(ts);
-  replayIdx = Math.max(2, Math.min(engine.total, idx));
+  replayIdx = limitarIndiceReplay(Math.max(2, idx));
   engine.setReplay(replayIdx);
   info();
 }
 
 function passo() {
   if (!engine || !replayOn) return;
-  replayIdx = Math.min(engine.total, replayIdx + 1);
+  replayIdx = limitarIndiceReplay(replayIdx + 1);
   engine.setReplay(replayIdx);
   info();
 }
@@ -210,7 +231,8 @@ function alternarPlay() {
     return;
   }
   const vel = Number((document.getElementById("m-speed") as HTMLSelectElement | null)?.value || 1);
-  replayTimer = window.setInterval(passo, 900 / vel);
+  const passoMs = Number.isFinite(vel) && vel > 0 ? 900 / vel : 900;
+  replayTimer = window.setInterval(passo, passoMs);
   if (btn) btn.textContent = "❚❚";
 }
 
@@ -324,6 +346,7 @@ function coletarConfig(): Record<string, string | number | boolean> {
   const v = (id: string) => campo(id)?.value ?? "";
   const c = (id: string) => Boolean((campo(id) as HTMLInputElement | null)?.checked);
   return {
+    tipo: v("cfg-tipo"), painel: v("cfg-painel"),
     up: v("cfg-up"), down: v("cfg-down"), colorPrev: c("cfg-colorprev"),
     body: c("cfg-corpo"), border: c("cfg-borda"), wick: c("cfg-pavio"),
     bg: v("cfg-bg"), gridH: c("cfg-gradeh"), gridV: c("cfg-gradev"),
@@ -361,6 +384,7 @@ function aplicarNoMotor() {
   if (!engine) return;
   const c = coletarConfig();
   engine.setOptions({
+    tipo: (String(c.tipo || "candle") as "candle" | "vazia" | "heikin" | "barra" | "linha" | "area"),
     up: String(c.up), down: String(c.down), colorPrev: Boolean(c.colorPrev),
     body: Boolean(c.body), border: Boolean(c.border), wick: Boolean(c.wick),
     bg: String(c.bg), gridH: Boolean(c.gridH), gridV: Boolean(c.gridV),
@@ -381,6 +405,7 @@ function aplicarNoMotor() {
   engine.drawings.magnet = Boolean(c.magnet);
   engine.setEmaPeriodos([Number(c.ema1 ?? 20), Number(c.ema2 ?? 50)]);
   engine.setRsiPeriodo(Number(c.rsi ?? 14));
+  engine.setSubIndicador((String(c.painel || "rsi") as "rsi" | "macd" | "stoch" | "atr"));
   engine.drawings.onChange?.();
 }
 
@@ -393,6 +418,7 @@ function aplicarConfig() {
     else el.value = String(v);
   };
   const pares: [string, string][] = [
+    ["cfg-tipo", "tipo"], ["cfg-painel", "painel"],
     ["cfg-up", "up"], ["cfg-down", "down"], ["cfg-colorprev", "colorPrev"],
     ["cfg-corpo", "body"], ["cfg-borda", "border"], ["cfg-pavio", "wick"],
     ["cfg-bg", "bg"], ["cfg-gradeh", "gridH"], ["cfg-gradev", "gridV"],
@@ -513,7 +539,9 @@ function verificarAlertas(preco: number) {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ id: a.id }),
     }).catch(() => {});
-    if (Notification?.permission === "granted") new Notification(`Chartix: ${symbol}`, { body: `${a.condicao} ${a.preco}` });
+    if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+      new Notification(`Chartix: ${symbol}`, { body: `${a.condicao} ${a.preco}` });
+    }
     const st = document.getElementById("al-status");
     if (st) st.textContent = `disparou: ${symbol} ${a.condicao} ${a.preco}`;
   }
@@ -600,7 +628,11 @@ async function carregarLayout() {
     }
     const d = (await r.json()) as { dados?: string };
     const cfg = JSON.parse(d.dados || "{}") as Record<string, unknown>;
-    localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
+    try {
+      localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
+    } catch {
+      /* modo privado */
+    }
     aplicarConfig();
     if (st) st.textContent = `layout "${sel.value}" carregado`;
   } catch {
@@ -668,6 +700,78 @@ function ligarMtf() {
     const p = document.getElementById("m-mtf-panel");
     if (p && !p.hidden) void carregarRsiMtf();
   }, 30000);
+}
+
+/* ---------------- preço em tempo real (WebSocket Binance) ---------------- */
+let ws: WebSocket | null = null;
+let wsTimer = 0;
+
+function fecharStream() {
+  if (ws) {
+    ws.onclose = null;
+    try {
+      ws.close();
+    } catch {
+      /* já fechado */
+    }
+    ws = null;
+  }
+  clearTimeout(wsTimer);
+}
+
+function aplicarVelaAoVivo(c: Candle) {
+  if (replayOn) return;
+  const ult = candles[candles.length - 1];
+  if (ult && c.time === ult.time) candles[candles.length - 1] = c;
+  else if (!ult || c.time > ult.time) candles.push(c);
+  engine?.atualizarVela(c);
+  if (priceEl) priceEl.textContent = fmtPrice(c.close);
+  const cab = document.getElementById("m-last");
+  if (cab) cab.textContent = fmtPrice(c.close);
+  verificarAlertas(c.close);
+  const st = document.getElementById("m-status");
+  if (st) st.textContent = `ao vivo · ${new Date(c.time * 1000).toLocaleTimeString("pt-BR")}`;
+}
+
+function abrirStream() {
+  fecharStream();
+  if (!/USDT$/.test(symbol)) {
+    const st = document.getElementById("m-status");
+    if (st) st.textContent = "atualização por consulta (fonte sem WebSocket para este ativo)";
+    return;
+  }
+  const url = `wss://stream.binance.com:9443/ws/${symbol.toLowerCase()}@kline_${tf}`;
+  try {
+    ws = new WebSocket(url);
+  } catch {
+    return;
+  }
+  ws.onopen = () => {
+    const st = document.getElementById("m-status");
+    if (st) st.textContent = "ao vivo";
+  };
+  ws.onmessage = (ev) => {
+    try {
+      const d = JSON.parse(ev.data as string) as { k?: { t: number; o: string; h: string; l: string; c: string; v: string } };
+      const k = d.k;
+      if (!k) return;
+      aplicarVelaAoVivo({
+        time: Math.floor(k.t / 1000) as unknown as Candle["time"],
+        open: Number(k.o),
+        high: Number(k.h),
+        low: Number(k.l),
+        close: Number(k.c),
+        volume: Number(k.v),
+      });
+    } catch {
+      /* mensagem inesperada: ignora */
+    }
+  };
+  ws.onclose = () => {
+    const st = document.getElementById("m-status");
+    if (st) st.textContent = "reconectando…";
+    wsTimer = window.setTimeout(abrirStream, 3000);
+  };
 }
 
 if (canvas) {

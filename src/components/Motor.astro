@@ -103,6 +103,24 @@
       </div>
 
       <div class="cfg-body" data-pane="grafico">
+        <label>Tipo
+          <select id="cfg-tipo">
+            <option value="candle">Candles</option>
+            <option value="vazia">Candles vazios</option>
+            <option value="heikin">Heikin Ashi</option>
+            <option value="barra">Barras OHLC</option>
+            <option value="linha">Linha</option>
+            <option value="area">Área</option>
+          </select>
+        </label>
+        <label>Painel inferior
+          <select id="cfg-painel">
+            <option value="rsi">RSI</option>
+            <option value="macd">MACD</option>
+            <option value="stoch">Estocástico</option>
+            <option value="atr">ATR</option>
+          </select>
+        </label>
         <label>Alta <input type="color" id="cfg-up" value="#10b981"></label>
         <label>Baixa <input type="color" id="cfg-down" value="#ef4444"></label>
         <label><input type="checkbox" id="cfg-colorprev"> Cor pela vela anterior</label>

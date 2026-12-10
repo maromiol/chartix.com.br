@@ -5,6 +5,7 @@
  */
 import type { Candle } from "./market";
 import { Drawings, type Tool } from "./draw";
+import { macd as calcMacd, stochastic as calcStoch, atr as calcAtr } from "./indicadores";
 
 export interface EngineOptions {
   up?: string;
@@ -26,6 +27,7 @@ export interface EngineOptions {
   marginTop?: number;
   marginBottom?: number;
   watermark?: string;
+  tipo?: "candle" | "barra" | "linha" | "area" | "heikin" | "vazia";
 }
 
 interface EmaSerie {
@@ -52,6 +54,7 @@ export class ChartEngine {
   private ro: ResizeObserver;
   readonly drawings = new Drawings();
   private rsiOn = false;
+  private sub: "none" | "rsi" | "macd" | "stoch" | "atr" = "none";
   private limite: number | null = null;
   private emaPeriodos: number[] = [20, 50];
   private rsiPeriodo = 14;
@@ -82,6 +85,7 @@ export class ChartEngine {
       marginTop: options.marginTop ?? 10,
       marginBottom: options.marginBottom ?? 24,
       watermark: options.watermark ?? "",
+      tipo: options.tipo ?? "candle",
     };
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(canvas);
@@ -90,10 +94,34 @@ export class ChartEngine {
   }
 
   /* ---------------- dados ---------------- */
+  /** atualização ao vivo: substitui a vela em formação ou acrescenta a nova */
+  atualizarVela(c: Candle) {
+    const ult = this.data[this.data.length - 1];
+    if (!ult) {
+      this.setData([c]);
+      return;
+    }
+    const noFim = this.offset + this.bars >= this.data.length - 1;
+    if (c.time === ult.time) {
+      this.data[this.data.length - 1] = c;
+    } else if (c.time > ult.time) {
+      this.data.push(c);
+      if (noFim) this.offset = Math.max(0, this.data.length - this.bars);
+    } else {
+      const i = this.idxOfTime(c.time);
+      if (i < 0) return;
+      this.data[i] = c;
+    }
+    this.calcularHeikin();
+    this.recalcularIndicadores();
+    this.draw();
+  }
+
   setData(data: Candle[]) {
     this.data = data;
     this.bars = Math.min(data.length, Math.max(40, Math.round(data.length * 0.55)));
     this.offset = Math.max(0, Math.min(data.length - this.bars, this.maxOffset()));
+    this.calcularHeikin();
     this.recalcularIndicadores();
     this.draw();
   }
@@ -111,6 +139,13 @@ export class ChartEngine {
     this.setEma(periodos.map((period, i) => ({ period, color: cores[i % cores.length] })));
   }
 
+  setSubIndicador(nome: "none" | "rsi" | "macd" | "stoch" | "atr") {
+    this.sub = nome;
+    this.rsiOn = nome === "rsi";
+    if (nome === "rsi") this.rsiVals = rsi(this.data.map((c) => c.close), this.rsiPeriodo);
+    this.draw();
+  }
+
   setRsiPeriodo(n: number) {
     this.rsiPeriodo = Math.max(2, Math.min(200, Math.round(n)));
     if (this.rsiOn) this.rsiVals = rsi(this.data.map((c) => c.close), this.rsiPeriodo);
@@ -122,6 +157,19 @@ export class ChartEngine {
     this.draw();
   }
 
+  /** lista de objetos desenhados (para a árvore de objetos) */
+  listarObjetos() {
+    return this.drawings.listar();
+  }
+
+  removerObjeto(id: number) {
+    this.drawings.remover(id);
+  }
+
+  alternarVisibilidade(id: number) {
+    this.drawings.alternar(id);
+  }
+
   /** aparência do gráfico */
   setChartOptions(o: { up?: string; down?: string; grid?: string; volume?: boolean }) {
     if (o.up) this.opt.up = o.up;
@@ -129,6 +177,17 @@ export class ChartEngine {
     if (o.grid) this.opt.grid = o.grid;
     if (typeof o.volume === "boolean") this.opt.volume = o.volume;
     this.draw();
+  }
+
+  private calcularHeikin() {
+    const ha: Candle[] = [];
+    for (let i = 0; i < this.data.length; i++) {
+      const c = this.data[i];
+      const fecho = (c.open + c.high + c.low + c.close) / 4;
+      const abertura = i === 0 ? (c.open + c.close) / 2 : (ha[i - 1].open + ha[i - 1].close) / 2;
+      ha.push({ ...c, open: abertura, close: fecho, high: Math.max(c.high, abertura, fecho), low: Math.min(c.low, abertura, fecho) });
+    }
+    (this as unknown as { _ha: Candle[] })._ha = ha;
   }
 
   get opcoes() {
@@ -210,7 +269,7 @@ export class ChartEngine {
   private get plotW() { return this.width - this.padR; }
   private get plotH() { return this.height - this.padB; }
   private get volH() { return this.opt.volume ? Math.round(this.plotH * 0.16) : 0; }
-  private get rsiH() { return this.rsiOn ? Math.round(this.plotH * 0.2) : 0; }
+  private get rsiH() { return this.sub !== "none" ? Math.round(this.plotH * 0.2) : 0; }
   private get priceH() { return this.plotH - this.volH - this.rsiH; }
   /** borda superior da área de preço (margem) */
   private get topoPreco() { return (this.opt.marginTop / 100) * this.priceH; }
@@ -368,49 +427,191 @@ export class ChartEngine {
       ctx.stroke();
     }
 
-    // RSI
-    if (this.rsiOn && this.rsiH) {
+    // painel inferior (RSI, MACD, Estocástico ou ATR)
+    if (this.sub !== "none" && this.rsiH) {
       const top = this.priceH + this.volH;
       const h = this.rsiH;
+      const fechos = this.data.map((c) => c.close);
+      const altas = this.data.map((c) => c.high);
+      const baixas = this.data.map((c) => c.low);
+
       ctx.strokeStyle = this.opt.grid;
       ctx.beginPath();
       ctx.moveTo(0, top);
       ctx.lineTo(this.plotW, top);
       ctx.stroke();
-
-      for (const nivel of [30, 70]) {
-        const y = top + h - (nivel / 100) * h;
-        ctx.strokeStyle = nivel === 70 ? "rgba(239,68,68,0.35)" : "rgba(16,185,129,0.35)";
-        ctx.setLineDash([3, 3]);
-        ctx.beginPath();
-        ctx.moveTo(0, y);
-        ctx.lineTo(this.plotW, y);
-        ctx.stroke();
-        ctx.setLineDash([]);
-      }
-
-      ctx.strokeStyle = "#a78bfa";
-      ctx.lineWidth = 1.3;
-      ctx.beginPath();
-      let started = false;
-      for (let i = 0; i < vis.length; i++) {
-        const v = this.rsiVals[this.offset + i];
-        if (v === null || v === undefined) continue;
-        const x = this.xOf(i);
-        const y = top + h - (v / 100) * h;
-        if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
-      }
-      ctx.stroke();
-      ctx.lineWidth = 1;
       ctx.fillStyle = this.opt.text;
       ctx.font = "10px ui-monospace, monospace";
-      ctx.fillText(`RSI ${this.rsiPeriodo}`, 6, top + 12);
+
+      if (this.sub === "rsi") {
+        for (const nivel of [30, 70]) {
+          const y = top + h - (nivel / 100) * h;
+          ctx.strokeStyle = nivel === 70 ? "rgba(239,68,68,0.35)" : "rgba(16,185,129,0.35)";
+          ctx.setLineDash([3, 3]);
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(this.plotW, y);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+        ctx.strokeStyle = "#a78bfa";
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        let started = false;
+        for (let i = 0; i < vis.length; i++) {
+          const v = this.rsiVals[this.offset + i];
+          if (v === null || v === undefined) continue;
+          const x = this.xOf(i);
+          const y = top + h - (v / 100) * h;
+          if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+        ctx.lineWidth = 1;
+        ctx.fillText(`RSI ${this.rsiPeriodo}`, 6, top + 12);
+      } else if (this.sub === "macd") {
+        const m = calcMacd(fechos, 12, 26, 9);
+        let maxAbs = 0;
+        for (let i = 0; i < vis.length; i++) {
+          const v = m.hist[this.offset + i];
+          if (v !== null) maxAbs = Math.max(maxAbs, Math.abs(v));
+        }
+        maxAbs = maxAbs || 1;
+        const meio = top + h / 2;
+        for (let i = 0; i < vis.length; i++) {
+          const v = m.hist[this.offset + i];
+          if (v === null) continue;
+          const y = meio - (v / maxAbs) * (h / 2 - 3);
+          ctx.fillStyle = v >= 0 ? "rgba(16,185,129,0.55)" : "rgba(239,68,68,0.55)";
+          const x = this.xOf(i);
+          ctx.fillRect(x - 1.2, Math.min(y, meio), 2.4, Math.abs(meio - y));
+        }
+        const linha = (serie: (number | null)[], cor: string) => {
+          ctx.strokeStyle = cor;
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          let comecou = false;
+          for (let i = 0; i < vis.length; i++) {
+            const v = serie[this.offset + i];
+            if (v === null) continue;
+            const y = meio - (v / maxAbs) * (h / 2 - 3);
+            const x = this.xOf(i);
+            if (!comecou) { ctx.moveTo(x, y); comecou = true; } else ctx.lineTo(x, y);
+          }
+          ctx.stroke();
+        };
+        linha(m.linha, "#2962ff");
+        linha(m.sinal, "#f5b942");
+        ctx.lineWidth = 1;
+        ctx.fillText("MACD 12/26/9", 6, top + 12);
+      } else if (this.sub === "stoch") {
+        const st = calcStoch(altas, baixas, fechos, 14, 3);
+        for (const nivel of [20, 80]) {
+          const y = top + h - (nivel / 100) * h;
+          ctx.strokeStyle = "rgba(148,163,184,0.25)";
+          ctx.setLineDash([3, 3]);
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(this.plotW, y);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+        const traco = (serie: (number | null)[], cor: string) => {
+          ctx.strokeStyle = cor;
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          let comecou = false;
+          for (let i = 0; i < vis.length; i++) {
+            const v = serie[this.offset + i];
+            if (v === null) continue;
+            const y = top + h - (v / 100) * h;
+            const x = this.xOf(i);
+            if (!comecou) { ctx.moveTo(x, y); comecou = true; } else ctx.lineTo(x, y);
+          }
+          ctx.stroke();
+        };
+        traco(st.k, "#2962ff");
+        traco(st.d, "#f5b942");
+        ctx.lineWidth = 1;
+        ctx.fillText("Estocástico 14/3", 6, top + 12);
+      } else if (this.sub === "atr") {
+        const a = calcAtr(altas, baixas, fechos, 14);
+        let maior = 0;
+        for (let i = 0; i < vis.length; i++) {
+          const v = a[this.offset + i];
+          if (v !== null) maior = Math.max(maior, v);
+        }
+        maior = maior || 1;
+        ctx.strokeStyle = "#10b981";
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        let comecou = false;
+        for (let i = 0; i < vis.length; i++) {
+          const v = a[this.offset + i];
+          if (v === null) continue;
+          const y = top + h - (v / maior) * (h - 6);
+          const x = this.xOf(i);
+          if (!comecou) { ctx.moveTo(x, y); comecou = true; } else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+        ctx.lineWidth = 1;
+        ctx.fillText("ATR 14", 6, top + 12);
+      }
     }
 
-    // candles
+    // série desenhada conforme o tipo escolhido
     const bodyW = Math.max(1, cw * 0.62);
-    for (let i = 0; i < vis.length; i++) {
-      const c = vis[i];
+    if (this.opt.tipo === "linha" || this.opt.tipo === "area") {
+      ctx.strokeStyle = this.opt.accent;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      let comecou = false;
+      for (let i = 0; i < vis.length; i++) {
+        const y = this.yOf(vis[i].close, r);
+        const x = this.xOf(i);
+        if (!comecou) {
+          ctx.moveTo(x, y);
+          comecou = true;
+        } else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      if (this.opt.tipo === "area" && vis.length) {
+        ctx.lineTo(this.xOf(vis.length - 1), this.priceH);
+        ctx.lineTo(this.xOf(0), this.priceH);
+        ctx.closePath();
+        const grad = ctx.createLinearGradient(0, 0, 0, this.priceH);
+        grad.addColorStop(0, "rgba(41,98,255,0.28)");
+        grad.addColorStop(1, "rgba(41,98,255,0.02)");
+        ctx.fillStyle = grad;
+        ctx.fill();
+      }
+      ctx.lineWidth = 1;
+    } else if (this.opt.tipo === "barra") {
+      for (let i = 0; i < vis.length; i++) {
+        const c = vis[i];
+        const x = this.xOf(i);
+        const yO = this.yOf(c.open, r);
+        const yC = this.yOf(c.close, r);
+        const up = c.close >= c.open;
+        ctx.strokeStyle = up ? this.opt.up : this.opt.down;
+        ctx.beginPath();
+        ctx.moveTo(x, this.yOf(c.high, r));
+        ctx.lineTo(x, this.yOf(c.low, r));
+        ctx.moveTo(x - bodyW / 2, yO);
+        ctx.lineTo(x, yO);
+        ctx.moveTo(x, yC);
+        ctx.lineTo(x + bodyW / 2, yC);
+        ctx.stroke();
+      }
+    } else for (let i = 0; i < vis.length; i++) {
+      let c = vis[i];
+      if (this.opt.tipo === "heikin" && i > 0) {
+        const ant = (this as unknown as { _ha: Candle[] })._ha?.[this.offset + i - 1];
+        if (ant) {
+          const fecho = (c.open + c.high + c.low + c.close) / 4;
+          const abertura = (ant.open + ant.close) / 2;
+          c = { ...c, open: abertura, close: fecho, high: Math.max(c.high, abertura, fecho), low: Math.min(c.low, abertura, fecho) };
+        }
+      }
       const x = this.xOf(i);
       const yO = this.yOf(c.open, r);
       const yC = this.yOf(c.close, r);
@@ -428,7 +629,15 @@ export class ChartEngine {
       }
       const top = Math.min(yO, yC);
       const h = Math.max(1, Math.abs(yC - yO));
-      if (this.opt.body) {
+      if (this.opt.tipo === "vazia") {
+        ctx.strokeRect(x - bodyW / 2, top, bodyW, h);
+        if (c.close < c.open) {
+          const g = ctx.globalAlpha;
+          ctx.globalAlpha = g * 0.25;
+          ctx.fillRect(x - bodyW / 2, top, bodyW, h);
+          ctx.globalAlpha = g;
+        }
+      } else if (this.opt.body) {
         ctx.fillRect(x - bodyW / 2, top, bodyW, h);
         if (this.opt.border) ctx.strokeRect(x - bodyW / 2, top, bodyW, h);
       } else if (this.opt.border) {

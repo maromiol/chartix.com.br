@@ -205,6 +205,25 @@ export class Drawings {
     }
   }
 
+  listar() {
+    return this.shapes.map((x) => ({ id: x.id, tool: x.tool, oculto: Boolean(x.hidden), travado: Boolean(x.locked) }));
+  }
+
+  remover(id: number) {
+    this.undoStack.push(this.snapshot());
+    this.shapes = this.shapes.filter((x) => x.id !== id);
+    if (this.selected === id) this.selected = null;
+    this.onChange?.();
+  }
+
+  alternar(id: number) {
+    const alvo = this.shapes.find((x) => x.id === id);
+    if (!alvo) return;
+    this.undoStack.push(this.snapshot());
+    alvo.hidden = !alvo.hidden;
+    this.onChange?.();
+  }
+
   clear() {
     if (!this.shapes.length) return;
     this.undoStack.push(this.snapshot());
