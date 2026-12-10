@@ -82,3 +82,32 @@ curl -s -b "$JAR" https://chartix.com.br/chart/ | grep -o 'id="canvas"\|id="m-si
 - Sem autenticação por usuário: uma senha define a sessão.
 - D1 sem migrações versionadas até a entrega da FRENTE A.
 - O motor é Canvas 2D: com 16 painéis e muitas séries a CPU sobe — medir FPS é pendência da FRENTE J.
+
+
+## Atualização 10/12/2026 — módulos dos agentes integrados ao terminal
+
+| Entrega | Arquivo | Linhas | Testes |
+|---|---|---|---|
+| Indicadores avançados | `src/scripts/indicadores-set2.ts` | 877 | `tests/indicadores-set2.test.ts` |
+| Ferramentas (Gann, Elliott, XABCD, formas) | `src/scripts/ferramentas-set2.ts` | 768 | `tests/ferramentas-set2.test.ts` |
+| Order flow e volume profile | `src/scripts/orderflow.ts` | 858 | `tests/orderflow.test.ts` |
+| Gestão de risco e métricas | `src/scripts/gestao-risco.ts` | 363 | `tests/gestao-risco.test.ts` |
+| Screener | `src/scripts/screener.ts` | 390 | `tests/screener.test.ts` |
+| Qualidade de dados | `src/scripts/qualidade-dados.ts` | 686 | `tests/qualidade-dados.test.ts` |
+
+**Suíte única:** `node --experimental-strip-types tests/rodar.testes.mjs` → 394 testes, 0 falhas.
+**Tipagem:** `npx tsc -p tsconfig.json --noEmit` → 0 erros.
+
+### Integrações na interface (medidas no navegador)
+
+- **Fluxo**: perfil de volume de 24 faixas com POC 60.146,20, delta da última vela e CVD acumulado;
+  o aviso de aproximação (OHLCV não traz agressão) fica visível no painel.
+- **Screener**: 54 ativos passaram nos filtros (var. 24h ≥ 1% e RSI ≤ 65) em 23,3 s, com 150 requisições
+  e paralelismo limitado; o truncamento do universo é declarado no rodapé.
+- **Qualidade de dados**: selo no rodapé do gráfico (`dados íntegros · tempo real`).
+- **Backtest**: operações, acertos, capital final, retorno, drawdown, profit factor, expectativa (R),
+  payoff, Sharpe e Sortino anualizados, recovery factor, exposição e duração média.
+  R usa unidade sintética de 1% (a estratégia de cruzamento de EMA não define stop) e a duração
+  das operações é a real em barras; anualização por `períodos/ano ÷ duração média`.
+- **Overlays**: 13 indicadores desenhados sobre o preço (Bollinger, VWAP, Supertrend, Donchian,
+  Keltner, Envelopes, Ichimoku, SAR, HMA, DEMA, TEMA, VWMA, Regressão) com valores na legenda.

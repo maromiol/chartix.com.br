@@ -53,3 +53,11 @@
 2. **Cota da exchange**: 1.200 req/min; o cache local de 30 s reduz recargas repetidas.
 3. **D1**: sem migrações versionadas ainda; tabelas criadas no bootstrap do endpoint.
 4. **Concorrência de edição**: agentes disjoint por arquivo reduzem risco, mas `Motor.astro`/`motor.ts` são pontos de encontro — integração é feita pelo orquestrador.
+
+## Retorno de 10/12/2026
+
+- Suíte: **394 testes, 0 falhas** (13 arquivos de teste, comando único `tests/rodar.testes.mjs`).
+- `tsc --noEmit`: **0 erros**; `astro build`: **5 páginas, sem erro**.
+- Módulos novos: indicadores avançados, ferramentas, order flow, gestão de risco, screener e qualidade de dados.
+- Interface: painéis de Fluxo, Screener, selo de qualidade, overlays com 13 indicadores e métricas de risco no backtest.
+- Indicadores e ferramentas agora vêm com teste de fórmula (casos de referência calculados à mão).

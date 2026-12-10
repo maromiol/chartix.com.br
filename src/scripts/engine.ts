@@ -180,6 +180,9 @@ export class ChartEngine {
     if (this.sub === "rsi") {
       out.push({ nome: `RSI ${this.rsiPeriodo}`, valor: fmtV(this.rsiVals[i]), cor: "#a78bfa" });
     }
+    for (const ov of this.overlaySeries) {
+      out.push({ nome: ov.rotulo, valor: fmtV(ov.valores[i]), cor: ov.cor });
+    }
     const candle = this.data[i];
     if (candle) {
       out.push({ nome: "Volume", valor: candle.volume >= 1000 ? `${(candle.volume / 1000).toFixed(2)} K` : candle.volume.toFixed(2), cor: "#64748b" });
