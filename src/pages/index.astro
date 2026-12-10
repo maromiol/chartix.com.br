@@ -12,9 +12,9 @@ import Base from "../layouts/Base.astro";
         <span class="eyebrow"><span class="dot"></span>Astro · GitHub · Cloudflare Pages</span>
         <h1>Análise gráfica <span class="hl">sem servidor</span> e sem mensalidade.</h1>
         <p class="lede">
-          Um site estático que abre candles, indicadores e multi-mercado direto no navegador.
-          O código mora no GitHub; a Cloudflare publica em 300+ cidades. Não existe máquina
-          ligada, não existe fatura de hospedagem.
+          Um terminal que abre candles, indicadores e tempo real direto no navegador — com motor
+          gráfico em canvas próprio. O código mora no GitHub; a Cloudflare publica em 300+ cidades.
+          Não existe máquina ligada, não existe fatura de hospedagem.
         </p>
         <div class="hero-actions">
           <a class="btn btn-primary" href="/chart">Abrir o gráfico</a>
@@ -22,7 +22,7 @@ import Base from "../layouts/Base.astro";
         </div>
         <p class="hero-note">
           Dados públicos da Binance, buscados pelo seu navegador: <code>api.binance.com</code>.
-          Nenhuma chave de API no site.
+          Hoje: cripto. B3, ações e derivados entram depois — e só entram quando a fonte entregar.
         </p>
       </div>
 
@@ -46,16 +46,16 @@ import Base from "../layouts/Base.astro";
   <section class="section stats" style="--h: 1">
     <div class="wrap stats-grid">
       <div class="stat">
-        <div class="n">287.115</div>
-        <div class="l">símbolos pesquisáveis (FinanceDatabase, MIT)</div>
+        <div class="n">20</div>
+        <div class="l">ferramentas de desenho com estilo por objeto</div>
       </div>
       <div class="stat">
-        <div class="n">57</div>
-        <div class="l">indicadores expostos pela API do motor</div>
+        <div class="n">11</div>
+        <div class="l">indicadores com fórmula e teste de referência</div>
       </div>
       <div class="stat">
-        <div class="n">9</div>
-        <div class="l">mercados com sessão de negociação própria</div>
+        <div class="n">16</div>
+        <div class="l">gráficos simultâneos com sincronização</div>
       </div>
       <div class="stat">
         <div class="n">0</div>
@@ -79,73 +79,96 @@ import Base from "../layouts/Base.astro";
           <div class="ico" aria-hidden="true">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 17l5-6 4 3 6-8"/><path d="M3 21h18"/></svg>
           </div>
-          <h3>Runtime Pine próprio</h3>
+          <h3>Motor em canvas próprio</h3>
           <p>
-            Parser e executor barra por barra rodando local, com <code>request.security</code>
-            multi-timeframe e <code>input.*</code> dinâmico. Sem limite de indicadores por gráfico
-            e sem paywall.
+            Sem biblioteca de terceiros: candles, volume, escalas normal, logarítmica e percentual,
+            auto-escala, marca d'água, 6 tipos de gráfico e precisão configurável.
           </p>
-          <span class="tag">backend/app/pine/</span>
+          <span class="tag">src/scripts/engine.ts</span>
         </article>
 
         <article class="card">
           <div class="ico" aria-hidden="true">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="12" width="4" height="8"/><rect x="10" y="6" width="4" height="14"/><rect x="17" y="9" width="4" height="11"/></svg>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v18M3 12h18"/><circle cx="12" cy="12" r="4"/></svg>
           </div>
-          <h3>Backtest com otimização</h3>
+          <h3>Preço ao vivo por WebSocket</h3>
           <p>
-            Motor barra a barra com cruzamento de médias, grid search de parâmetros e
-            walk-forward. Relatório com Sharpe, profit factor e taxa de acerto.
+            A vela em formação é redesenhada a cada tick do stream kline da Binance, no mesmo
+            gráfico — com preço, volume e indicadores recalculados.
           </p>
-          <span class="tag">/api/backtest</span>
+          <span class="tag">wss://stream.binance.com</span>
         </article>
 
         <article class="card">
           <div class="ico" aria-hidden="true">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4v16h16"/><path d="M8 14l3-4 3 2 4-6"/></svg>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 18 10 10l4 4 6-8"/></svg>
           </div>
-          <h3>Perfil de volume e fluxo</h3>
+          <h3>20 ferramentas de desenho</h3>
           <p>
-            VPVR com POC e área de valor, além de agregação de trades e detecção de
-            ordens grandes (acima de US$ 100 mil) lidas da Binance.
+            Tendência, canal, Fibonacci, posição risco/retorno, texto, formas, borracha e alças
+            arrastáveis. Estilo por objeto: cor, espessura, traço, opacidade e extensão.
           </p>
-          <span class="tag">/api/vpvr · /api/agg-trades</span>
-        </article>
-
-        <article class="card">
-          <div class="ico" aria-hidden="true">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
-          </div>
-          <h3>Replay de mercado</h3>
-          <p>
-            Modo treino: cursor por data, play, pausa, passo a passo e velocidade.
-            O gráfico revela o passado vela por vela, sem espiar o futuro.
-          </p>
-          <span class="tag">ReplayBar · lib/replay.ts</span>
+          <span class="tag">src/scripts/draw.ts</span>
         </article>
 
         <article class="card">
           <div class="ico" aria-hidden="true">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h4l2-7 4 14 2-7h6"/></svg>
           </div>
-          <h3>Nove mercados, sessões reais</h3>
+          <h3>Indicadores com teste de referência</h3>
           <p>
-            Cripto 24/7, B3 das 10h às 17h, EUA, índices, futuros, câmbio, ETFs, renda fixa e
-            ações globais — com sombreamento do pregão fechado.
+            SMA, EMA, WMA, RSI, MACD, Bollinger, Estocástico, ATR, VWAP, OBV e ADX. O RSI foi
+            conferido contra um cálculo independente sobre os mesmos candles.
           </p>
-          <span class="tag">app/markets.py</span>
+          <span class="tag">src/scripts/indicadores.ts</span>
         </article>
 
         <article class="card">
           <div class="ico" aria-hidden="true">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
           </div>
-          <h3>Indicadores além do básico</h3>
+          <h3>Replay e backtest com custos</h3>
           <p>
-            RSI, MACD, bandas, VWAP, SuperTrend, Ichimoku, Keltner, ADX, Aroon, Ehlers,
-            Nadaraya-Watson, SMC (BOS, OB, FVG) e Wyckoff.
+            Replay por data com play, passo e velocidade. Backtest com EMA rápida/lenta, capital
+            inicial, custo e slippage por lado, drawdown e profit factor.
           </p>
-          <span class="tag">/api/indicators</span>
+          <span class="tag">src/scripts/motor.ts</span>
+        </article>
+
+        <article class="card">
+          <div class="ico" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="8" height="8"/><rect x="13" y="3" width="8" height="8"/><rect x="3" y="13" width="8" height="8"/><rect x="13" y="13" width="8" height="8"/></svg>
+          </div>
+          <h3>Até 16 gráficos sincronizados</h3>
+          <p>
+            Grade de 1×1 a 4×4 com sincronia de símbolo, timeframe, míra e janela de tempo, além de
+            árvore de objetos e janela de dados por indicador.
+          </p>
+          <span class="tag">presets 1×1 … 4×4</span>
+        </article>
+
+        <article class="card">
+          <div class="ico" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v18M3 12h18"/></svg>
+          </div>
+          <h3>RSI em 9 timeframes</h3>
+          <p>
+            Tabela com o preço projetado em que o RSI toca 30 e 70, direção e hora de atualização —
+            calculada daqui, não copiada de terceiro.
+          </p>
+          <span class="tag">projeção validada: 30,0 e 70,0</span>
+        </article>
+
+        <article class="card">
+          <div class="ico" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>
+          </div>
+          <h3>Estado salvo no D1</h3>
+          <p>
+            Desenhos, configurações, alertas, listas e layouts ficam no banco da borda: você
+            recupera tudo em outro dispositivo, com o mesmo acesso.
+          </p>
+          <span class="tag">4 endpoints em produção</span>
         </article>
       </div>
     </div>

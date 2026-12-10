@@ -1408,10 +1408,14 @@ function atualizarBarraObjeto() {
   barra.hidden = false;
   if (barraFixa) return;
   const largura = barra.offsetWidth || 300;
-  const esq = Math.max(4, Math.min(caixa.x + caixa.w / 2 - largura / 2, (engine as unknown as { width: number }).width - largura - 4));
+  const area = document.getElementById("m-grade");
+  const refArea = area?.getBoundingClientRect();
+  const refBarra = barra.parentElement?.getBoundingClientRect();
+  if (!refArea || !refBarra) return;
+  const esq = Math.max(4, Math.min(caixa.x + caixa.w / 2 - largura / 2, refArea.width - largura - 4));
   const topo = Math.max(4, caixa.y - 40);
-  barra.style.left = `${esq}px`;
-  barra.style.top = `${topo}px`;
+  barra.style.left = `${refArea.left - refBarra.left + esq}px`;
+  barra.style.top = `${refArea.top - refBarra.top + topo}px`;
 }
 
 function ligarObjeto() {
@@ -1483,12 +1487,14 @@ function ligarObjeto() {
     });
     alca.addEventListener("pointermove", (ev) => {
       if (!arrastando) return;
+      const area = document.getElementById("m-grade");
       const pai = barra.parentElement?.getBoundingClientRect();
-      if (!pai) return;
-      const x = Math.max(2, Math.min(pai.width - barra.offsetWidth - 2, ev.clientX - pai.left - dx));
-      const y = Math.max(2, Math.min(pai.height - barra.offsetHeight - 2, ev.clientY - pai.top - dy));
-      barra.style.left = `${x}px`;
-      barra.style.top = `${y}px`;
+      const refArea = area?.getBoundingClientRect();
+      if (!pai || !refArea) return;
+      const x = Math.max(2, Math.min(refArea.width - barra.offsetWidth - 2, ev.clientX - refArea.left - dx));
+      const y = Math.max(2, Math.min(refArea.height - barra.offsetHeight - 2, ev.clientY - refArea.top - dy));
+      barra.style.left = `${refArea.left - pai.left + x}px`;
+      barra.style.top = `${refArea.top - pai.top + y}px`;
     });
     const soltar = () => {
       arrastando = false;

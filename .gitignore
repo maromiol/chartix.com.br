@@ -8,3 +8,4 @@ dist/
 !.env.example
 .taste-skill/
 *.bak-*
+_bench_tmp.ts
