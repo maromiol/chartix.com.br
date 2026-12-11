@@ -27,6 +27,49 @@ interface Cache {
 
 let cache: Cache | null = null;
 
+interface Env {
+  DB?: {
+    prepare(sql: string): {
+      bind(...vals: unknown[]): {
+        run(): Promise<unknown>;
+        first<T = unknown>(): Promise<T | null>;
+      };
+    };
+  };
+}
+
+const CHAVE_D1 = "calendario:payload";
+
+async function salvarNoD1(env: Env, dados: unknown[]): Promise<void> {
+  if (!env.DB) return;
+  try {
+    await env.DB.prepare(
+      "INSERT INTO estado (chave, valor, atualizado_em) VALUES (?, ?, ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor, atualizado_em = excluded.atualizado_em",
+    )
+      .bind(CHAVE_D1, JSON.stringify(dados), Date.now())
+      .run();
+  } catch {
+    // tabela `estado` pode ainda não existir; o cache em memória cobre.
+  }
+}
+
+async function lerDoD1(env: Env): Promise<unknown[] | null> {
+  if (!env.DB) return null;
+  try {
+    const linha = await env.DB.prepare(
+      "SELECT valor, atualizado_em FROM estado WHERE chave = ?",
+    )
+      .bind(CHAVE_D1)
+      .first<{ valor: string; atualizado_em: number }>();
+    if (!linha) return null;
+    if (Date.now() - linha.atualizado_em > TTL_ESTALADO_MS) return null;
+    const dados = JSON.parse(linha.valor) as unknown;
+    return Array.isArray(dados) ? dados : null;
+  } catch {
+    return null;
+  }
+}
+
 const json = (dados: unknown, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(dados), {
     status: 200,
@@ -54,7 +97,8 @@ async function buscarFonte(): Promise<unknown[] | null> {
   return null;
 }
 
-export const onRequest = async (): Promise<Response> => {
+export const onRequest = async (contexto: { env: Env }): Promise<Response> => {
+  const env = contexto?.env ?? {};
   const agora = Date.now();
 
   if (cache && agora - cache.emMs < TTL_MS) {
