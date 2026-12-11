@@ -64,6 +64,8 @@ export class ChartEngine {
   private mouse: { x: number; y: number } | null = null;
   private dragging = false;
   private ancoraAtiva: number | null = null;
+  private ponteiros = new Map<number, { x: number; y: number }>();
+  private pinch: { dist0: number; barras0: number; centro: number[] } | null = null;
   public aoMudarJanela?: () => void;
   public aoDuploClique?: (idObjeto: number | null) => void;
   private dragX = 0;
@@ -409,6 +411,9 @@ export class ChartEngine {
     this.canvas.onpointerdown = null;
     this.canvas.onpointermove = null;
     this.canvas.onpointerup = null;
+    this.canvas.onpointercancel = null;
+    this.ponteiros.clear();
+    this.pinch = null;
     this.canvas.onpointerleave = null;
     this.canvas.onwheel = null;
     this.canvas.ondblclick = null;
@@ -1146,6 +1151,20 @@ export class ChartEngine {
       const rect = c.getBoundingClientRect();
       const x = ev.clientX - rect.left;
       const y = ev.clientY - rect.top;
+      this.ponteiros.set(ev.pointerId, { x, y });
+
+      // dois dedos: modo pinçar (zoom) — cancela arraste e entra no zoom
+      if (this.ponteiros.size >= 2) {
+        const ps = [...this.ponteiros.values()];
+        const dist0 = Math.hypot(ps[0].x - ps[1].x, ps[0].y - ps[1].y);
+        const centro = [(ps[0].x + ps[1].x) / 2, (ps[0].y + ps[1].y) / 2];
+        this.pinch = { dist0: Math.max(1, dist0), barras0: this.bars, centro };
+        this.dragging = false;
+        this.ancoraAtiva = null;
+        try { c.setPointerCapture(ev.pointerId); } catch { /* já capturado */ }
+        return;
+      }
+
       if (this.drawings.tool !== "none") {
         this.drawings.click(x, y, this.geo());
         this.draw();
@@ -1184,6 +1203,29 @@ export class ChartEngine {
         return;
       }
 
+      if (this.ponteiros.has(ev.pointerId)) {
+        this.ponteiros.set(ev.pointerId, { x, y });
+      }
+
+      if (this.pinch && this.ponteiros.size >= 2) {
+        const ps = [...this.ponteiros.values()];
+        const dist = Math.hypot(ps[0].x - ps[1].x, ps[0].y - ps[1].y);
+        const centro = (ps[0].x + ps[1].x) / 2;
+
+        // âncora: a vela que estava sob o centro antes do zoom
+        const cwAntes = this.plotW / Math.max(1, this.bars + (this.opt.barrasDireita || 0));
+        const idxAncora = this.offset + centro / cwAntes;
+
+        const fator = dist > 0 ? this.pinch.dist0 / dist : 1;
+        const novasBarras = clamp(Math.round(this.pinch.barras0 * fator), 20, this.data.length || 20);
+        this.bars = novasBarras;
+
+        const cwDepois = this.plotW / Math.max(1, this.bars + (this.opt.barrasDireita || 0));
+        this.offset = clamp(Math.round(idxAncora - centro / cwDepois), 0, this.maxOffset());
+        this.draw();
+        return;
+      }
+
       if (this.ancoraAtiva !== null) {
         this.drawings.moverPonto(this.ancoraAtiva, x, y, this.geo());
         this.draw();
@@ -1202,12 +1244,16 @@ export class ChartEngine {
       this.draw();
     };
 
-    c.onpointerup = (ev) => {
+    const soltarPonteiro = (ev: PointerEvent) => {
+      this.ponteiros.delete(ev.pointerId);
+      if (this.ponteiros.size < 2) this.pinch = null;
       if (this.drawings.tool === "brush") this.drawings.finishBrush();
       this.dragging = false;
       this.ancoraAtiva = null;
       try { c.releasePointerCapture(ev.pointerId); } catch { /* já liberado */ }
     };
+    c.onpointerup = soltarPonteiro;
+    c.onpointercancel = soltarPonteiro;
 
     c.onpointerleave = () => {
       this.mouse = null;
